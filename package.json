@@ -1,0 +1,28 @@
+{
+  "name": "dead-shift",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "An offline first-person zombie survival game set at the Sunset Motel and Midnight Drive-In.",
+  "scripts": {
+    "build": "tsc --noEmit && node scripts/build.mjs",
+    "dev": "node scripts/dev.mjs",
+    "format": "prettier --write src tests scripts",
+    "balance": "node --import tsx tests/balance.ts",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "test:e2e": "node tests/browser.mjs"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "5.3.0",
+    "@fontsource/ibm-plex-mono": "5.3.0",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.180.0",
+    "esbuild": "0.25.12",
+    "playwright": "1.57.0",
+    "prettier": "3.7.4",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

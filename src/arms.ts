@@ -1,0 +1,514 @@
+import * as T from 'three'
+import { GUNS, type Gun } from './content'
+import type { Game } from './game'
+import { weather, glow, metal, neon, shade, Shapes, type XYZ, type Color } from './geometry'
+import { mix, TAU, clamp } from './math'
+const coal = 0x121b23,
+  gunmetal = 0x344650,
+  steel = 0x637781,
+  shine = 0xa8b2af,
+  ivory = 0xe3d7b8,
+  rubber = 0x14151b,
+  brass = 0xf89e36
+type Model = { base: T.Group; spinner: T.Group; tip: T.Vector3; top: number }
+const masks = new Map<number, string>()
+const finish = metal.clone()
+weather(finish, 2.43, 0.29)
+
+// A separate near-field camera keeps the player's equipment clear of the environment.
+function forge(g: Gun): Model {
+  const base = new T.Group(),
+    spinner = new T.Group(),
+    s = new Shapes(),
+    e = new Shapes(),
+    wheel = new Shapes(),
+    lit = new Shapes()
+  const color = g.color,
+    ink = shade(color, 0.65),
+    light = shade(color, 1.7)
+  const id = g.id,
+    compact = id === 'buzz' || id === 'ace',
+    energy = GUNS.indexOf(g) >= 7
+  const lengths = [0.55, 0.205, 0.63, 0.293, 0.477, 0.75, 0.611, 0.466, 0.514, 0.46, 0.44, 0.475]
+  const length = lengths[GUNS.indexOf(g)]
+  const thick = id === 'gale' || id === 'nova' || id === 'razor'
+  let top = 0.134
+  const width = compact ? 0.107 : thick ? 0.185 : 0.143
+  const wb = width / 2
+  const shells = (x: number, y: number, z: number, w: number, h: number, d: number, b: number, c: Color) =>
+    s.shell(x, y, z, w, h, d, b, c)
+  const tube = (x: number, y: number, a: number, b: number, r: number, c: Color, sides = 12) =>
+    s.rod([x, y, a], [x, y, b], r, c, r, sides)
+  function accents(z: number, n: number, c: Color, offset = wb, y = 0.022, thick = 0.02) {
+    for (const k of [-1, 1])
+      for (let i = 0; i < n; i++) s.box(k * offset, y, z - i * 0.034, 0.012, 0.071, thick, c, -0.41)
+  }
+  function ribs(z: number, n: number, y = 0.092, w = 0.09, space = 0.028) {
+    for (let i = 0; i < n; i++) {
+      shells(0, y, z - i * space, w, 0.016, 0.017, 0.006, coal)
+      s.box(0, y + 0.008, z - i * space, w * 0.87, 0.002, 0.011, steel)
+    }
+  }
+  function sight(at: number, level = 0.091) {
+    const h = 0.076
+    top = level + 0.023
+    shells(0, level, at, 0.091, 0.024, 0.103, 0.007, rubber)
+    for (let k of [-1, 1]) {
+      s.rod([k * 0.039, level, at], [k * 0.029, level + h, at], 0.009, gunmetal, 0.006, 6)
+      e.box(k * 0.034, level + 0.031, at + 0.008, 0.004, 0.027, 0.004, light, 0, 0, k * 0.12)
+    }
+    s.box(0, level + h, at, 0.062, 0.011, 0.019, steel)
+    e.oval(0, level + 0.04, at, 0.0033, 0.0033, 0.0033, light)
+  }
+  function fins(n: number, r: number, a: number, b: number, c: Color) {
+    for (let j = 0; j < n; j++) {
+      const t = (j * TAU) / n
+      s.box(Math.sin(t) * r, Math.cos(t) * r, (a + b) / 2, 0.026, 0.014, Math.abs(b - a), c, 0, 0, -t)
+    }
+  }
+  // Common wrist grip and receiver.
+  s.box(0, -0.123, 0.059, 0.084, 0.186, 0.093, coal, -0.243)
+  for (let j = 0; j < 5; j++)
+    s.box(0, -0.152 + j * 0.023, 0.063 - j * 0.004, 0.092, 0.016, 0.098, rubber, -0.22)
+  s.box(0, -0.108, -0.021, 0.02, 0.016, 0.106, steel)
+  s.box(0, -0.081, -0.069, 0.021, 0.068, 0.014, gunmetal)
+  if (!compact) {
+    shells(0, -0.034, 0.152, width * 0.79, 0.112, 0.28, 0.019, coal)
+    shells(0, 0.018, 0.171, width * 0.926, 0.086, 0.267, 0.018, gunmetal)
+    shells(0, 0.014, 0.264, width, 0.103, 0.069, 0.019, rubber)
+    for (let j = 0; j < 3; j++) shells(0, 0.008, 0.25 + j * 0.022, width + 0.006, 0.102, 0.012, 0.019, gunmetal)
+    s.box(0, 0.063, 0.181, width * 0.54, 0.013, 0.143, coal)
+  }
+  shells(0, 0, -0.027, width, compact ? 0.094 : 0.149, compact ? 0.243 : 0.326, 0.022, coal)
+  shells(
+    0,
+    0.017,
+    -0.021,
+    width + 0.005,
+    compact ? 0.088 : 0.114,
+    compact ? 0.221 : 0.28,
+    0.022,
+    energy ? 0x43576a : gunmetal,
+  )
+  if (!compact) {
+    s.box(0, -0.113, -0.129, 0.086, 0.163, 0.085, gunmetal, 0.24)
+    for (let j = 0; j < 4; j++) s.box(0, -0.17 + j * 0.019, -0.145 + 0.004 * j, 0.095, 0.012, 0.093, coal, 0.24)
+    shells(0, -0.08, -0.12, 0.108, 0.04, 0.109, 0.014, steel)
+  }
+  for (const side of [-1, 1]) {
+    const x = (wb + 0.004) * side
+    s.box(x, -0.009, -0.029, 0.011, 0.063, 0.204, steel)
+    s.box(x * 1.028, -0.01, -0.033, 0.013, 0.047, 0.189, coal)
+    s.box(x * 1.053, -0.009, -0.005, 0.014, 0.036, 0.085, ink)
+    s.box(x * 1.066, 0.008, 0.077, 0.013, 0.08, 0.046, coal, 0.096)
+    for (let i = 0; i < 4; i++) {
+      const z = 0.069 - 0.058 * i
+      s.rod([x, 0.008, z], [x * 1.19, 0.008, z], 0.0095, steel, 0.0095, 6)
+      s.rod([x * 1.19, 0.008, z], [x * 1.206, 0.008, z], 0.004, rubber, 0.004, 6)
+    }
+  }
+  if (id === 'rattler') {
+    shells(0, 0.028, -0.035, 0.158, 0.121, 0.299, 0.022, color)
+    shells(0, 0.029, -0.049, 0.159, 0.12, 0.196, 0.02, ink)
+    shells(0, 0.021, -0.25, 0.134, 0.115, 0.216, 0.018, gunmetal)
+    shells(0, 0.013, -0.328, 0.123, 0.133, 0.126, 0.026, color)
+    shells(0, 0.037, -0.125, 0.099, 0.122, 0.339, 0.023, coal)
+    for (let j = 0; j < 3; j++) shells(0, 0.015, -0.283 - j * 0.032, 0.131, 0.139, 0.017, 0.026, coal)
+    for (const side of [-1, 1]) {
+      s.box(side * 0.081, 0.036, -0.059, 0.009, 0.054, 0.192, coal)
+      s.box(side * 0.086, 0.036, -0.077, 0.009, 0.035, 0.141, steel)
+      s.box(side * 0.088, 0.037, -0.063, 0.012, 0.026, 0.121, gunmetal)
+      s.box(side * 0.083, 0.034, 0.079, 0.008, 0.063, 0.024, ivory, -0.1)
+    }
+    accents(-0.169, 3, coal, 0.066)
+    tube(0, 0.018, -0.361, -length, 0.042, steel)
+    tube(0, 0.018, -0.441, -length, 0.054, coal)
+    tube(0, 0.018, -0.466, -0.478, 0.055, brass)
+    fins(9, 0.05, -0.491, -length, gunmetal)
+    ribs(0.099, 5, 0.099)
+    ribs(-0.165, 6, 0.099)
+    sight(-0.076, 0.107)
+    s.box(0, 0.116, -0.406, 0.02, 0.092, 0.024, gunmetal)
+    e.box(0, 0.149, -0.392, 0.008, 0.015, 0.008, light)
+  } else if (id === 'ace') {
+    top = 0.114
+    shells(0, 0.026, -0.052, 0.112, 0.108, 0.298, 0.018, ivory)
+    shells(0, 0.064, -0.062, 0.08, 0.056, 0.329, 0.012, steel)
+    shells(0, 0.069, -0.038, 0.062, 0.052, 0.151, 0.007, coal)
+    shells(0, 0.041, 0.063, 0.116, 0.106, 0.075, 0.016, gunmetal)
+    for (const side of [-1, 1]) {
+      s.box(0.049 * side, 0.01, -0.03, 0.031, 0.066, 0.124, ink)
+      s.box(side * 0.026, 0.105, 0.085, 0.016, 0.031, 0.018, coal)
+      e.oval(side * 0.026, 0.108, 0.095, 0.005, 0.004, 0.003, light)
+    }
+    s.box(0, 0.101, -0.181, 0.012, 0.024, 0.02, coal)
+    e.box(0, 0.107, -0.17, 0.009, 0.012, 0.004, light)
+    accents(-0.101, 3, coal, 0.056, 0.039, 0.016)
+    tube(0, 0.025, -0.17, -0.231, 0.045, coal)
+    tube(0, 0.025, -0.196, -0.214, 0.049, color)
+  } else if (id === 'riot') {
+    top = 0.15
+    shells(0, 0.041, -0.08, 0.158, 0.11, 0.438, 0.024, steel)
+    shells(0, 0.038, -0.039, 0.162, 0.114, 0.267, 0.023, 0x533226)
+    shells(0, 0.067, -0.04, 0.119, 0.073, 0.287, 0.02, gunmetal)
+    for (const side of [-1, 1]) {
+      tube(0.042 * side, 0.04, -0.17, -length, 0.046, coal)
+      tube(0.042 * side, 0.04, -0.573, -length, 0.05, steel)
+      tube(0.042 * side, 0.04, -0.59, -0.611, 0.051, coal)
+    }
+    for (let i = 0; i < 5; i++) {
+      const z = 0.078 - i * 0.043
+      s.rod([-0.091, -0.012, z], [-0.091, 0.074, z], 0.019, 0xcd3418)
+      s.rod([-0.091, 0.056, z], [-0.091, 0.078, z], 0.02, brass)
+    }
+    shells(0, -0.036, -0.319, 0.143, 0.109, 0.196, 0.026, 0x955036)
+    for (let j = 0; j < 6; j++) shells(0, -0.035, -0.245 - j * 0.031, 0.149, 0.111, 0.017, 0.024, 0x6c3428)
+    ribs(0.129, 5, 0.111)
+    s.box(0, 0.083, -0.589, 0.025, 0.051, 0.032, coal)
+    e.oval(0, 0.11, -0.569, 0.008, 0.008, 0.006, light)
+  } else if (id === 'buzz') {
+    top = 0.126
+    shells(0, 0.047, -0.069, 0.128, 0.096, 0.299, 0.017, 0xe9ac1b)
+    shells(0, 0.082, -0.069, 0.083, 0.044, 0.291, 0.009, gunmetal)
+    shells(0, 0.035, -0.166, 0.138, 0.127, 0.102, 0.019, rubber)
+    tube(0, 0.025, -0.151, -length, 0.051, coal)
+    for (let i = 0; i < 4; i++) tube(0, 0.025, -0.221 - 0.019 * i, -0.232 - 0.019 * i, 0.056, steel)
+    s.box(0, -0.117, -0.156, 0.059, 0.23, 0.064, coal, 0.136)
+    accents(0.052, 4, rubber, 0.065, 0.049, 0.014)
+    ribs(0.054, 7, 0.109, 0.089)
+    for (const k of [-1, 1]) e.box(k * 0.031, 0.129, 0.068, 0.011, 0.016, 0.013, light)
+    e.box(0, 0.114, -0.203, 0.009, 0.018, 0.012, light)
+  } else if (id === 'trident') {
+    shells(0, 0.011, -0.106, 0.166, 0.127, 0.396, 0.029, 0xbcc4b5)
+    shells(0, 0.011, -0.07, 0.169, 0.132, 0.178, 0.029, 0x246a73)
+    shells(0, 0.024, -0.104, 0.117, 0.148, 0.417, 0.029, gunmetal)
+    accents(-0.052, 3, color, 0.088)
+    for (let j = 0; j < 3; j++) {
+      const a = (j * TAU) / 3,
+        x = Math.sin(a) * 0.046,
+        y = Math.cos(a) * 0.046
+      tube(x, y, -0.28, -length, 0.035, coal)
+      e.rod([x, y, -0.416], [x, y, -0.437], 0.036, light)
+    }
+    ribs(0.076, 9, 0.113)
+    sight(0.026, 0.12)
+    s.box(0, 0.133, -0.171, 0.05, 0.024, 0.127, shine)
+  } else if (id === 'needle') {
+    top = 0.163
+    shells(0, 0.016, -0.156, 0.133, 0.131, 0.531, 0.016, steel)
+    shells(0, 0.018, -0.12, 0.139, 0.127, 0.311, 0.014, 0x405b69)
+    tube(0, 0.013, -0.346, -length, 0.04, coal)
+    for (const side of [-1, 1]) {
+      s.box(0.058 * side, 0.011, -0.491, 0.04, 0.104, 0.384, 0x9fb1b7)
+      e.box(0.051 * side, 0.064, -0.49, 0.013, 0.008, 0.344, light)
+      accents(-0.254, 4, coal, 0.069, 0.023)
+    }
+    s.box(0, 0.101, -0.043, 0.078, 0.102, 0.213, coal)
+    tube(0, 0.176, 0.122, -0.265, 0.061, 0x171f28)
+    for (const z of [0.12, 0.048, -0.159, -0.25]) tube(0, 0.176, z, z + 0.024, 0.07, gunmetal)
+    tube(0, 0.176, 0.139, 0.148, 0.053, coal)
+    e.rod([0, 0.176, 0.148], [0, 0.176, 0.149], 0.045, 0x18395b)
+    e.rod([0, 0.176, 0.15], [0, 0.176, 0.151], 0.031, 0x1f5373)
+    s.rod([0, 0.211, 0], [0, 0.26, 0], 0.034, coal)
+    s.rod([-0.06, 0.171, -0.04], [-0.117, 0.171, -0.04], 0.032, gunmetal)
+    e.rod([-0.105, 0.171, -0.04], [-0.11, 0.171, -0.04], 0.034, color)
+  } else if (id === 'gale') {
+    top = 0.174
+    tube(0, 0, -0.215, 0.084, 0.141, coal, 16)
+    tube(0, 0, -0.196, 0.04, 0.146, 0x444d4d, 16)
+    fins(13, 0.148, -0.149, 0.014, steel)
+    tube(0, 0, -0.207, -0.17, 0.151, brass, 16)
+    for (let j = 0; j < 6; j++) {
+      const a = (j * TAU) / 6,
+        x = Math.sin(a) * 0.082,
+        y = Math.cos(a) * 0.082
+      wheel.rod([x, y, -0.182], [x, y, -length], 0.035, gunmetal)
+      for (const z of [-0.439, -0.579]) wheel.rod([x, y, z], [x, y, z - 0.018], 0.039, steel)
+      lit.rod([x, y, -0.594], [x, y, -0.601], 0.037, light)
+    }
+    for (const z of [-0.274, -0.505]) wheel.rod([0, 0, z], [0, 0, z + 0.046], 0.134, coal, 0.134, 16)
+    for (let j = 0; j < 5; j++)
+      s.rod([-0.134, 0.003 - j * 0.043, 0.06], [-0.134, 0.003 - j * 0.043, -0.073], 0.021, 0xc48b45)
+    s.box(0.135, -0.016, -0.172, 0.149, 0.081, 0.052, coal)
+    s.box(0.192, -0.016, -0.069, 0.049, 0.061, 0.232, rubber)
+  } else if (id === 'arc') {
+    tube(0, 0.009, -0.339, 0.002, 0.081, coal)
+    for (let i = 0; i < 10; i++) {
+      const z = -0.075 - i * 0.028
+      tube(0, 0.009, z, z + 0.021, 0.092, 0xad6946)
+      e.rod([0, 0.009, z], [0, 0.009, z - 0.007], 0.085, light)
+    }
+    for (const k of [-1, 1]) {
+      s.box(k * 0.097, 0.015, -0.28, 0.036, 0.096, 0.318, gunmetal, 0, k * -0.07)
+      s.rod([k * 0.109, 0.013, -0.398], [k * 0.068, 0.051, -0.527], 0.023, shine, 0.018)
+      e.oval(k * 0.067, 0.051, -0.526, 0.024, 0.024, 0.024, light)
+      e.box(k * 0.117, 0.023, -0.262, 0.004, 0.018, 0.247, color, 0, k * -0.07)
+    }
+    shells(0, 0.045, 0.026, 0.154, 0.14, 0.112, 0.035, 0x376474)
+    e.shell(0, 0.045, 0.09, 0.118, 0.092, 0.014, 0.025, light)
+  } else if (id === 'frost') {
+    shells(0, 0.033, -0.101, 0.162, 0.166, 0.356, 0.034, 0xecf9fe)
+    shells(0, 0.012, -0.169, 0.183, 0.163, 0.191, 0.042, 0x395979)
+    tube(0, 0.023, -0.269, -length, 0.087, steel)
+    for (let i = 0; i < 7; i++)
+      tube(0, 0.023, -0.293 - i * 0.032, -0.305 - i * 0.032, 0.099, i % 2 ? coal : 0xdbeafa)
+    for (const k of [-1, 1]) {
+      const x = k * 0.091
+      s.rod([x, -0.004, 0.018], [x, -0.004, -0.228], 0.042, 0xe7ffff)
+      e.rod([x, -0.004, -0.015], [x, -0.004, -0.196], 0.043, light)
+      for (const z of [-0.014, -0.187]) tube(x, -0.004, z, z - 0.026, 0.046, coal)
+    }
+    accents(0.04, 3, 0x3274cd, 0.078, 0.026)
+    sight(-0.064, 0.12)
+  } else if (id === 'flare') {
+    top = 0.201
+    shells(0, 0.009, -0.082, 0.191, 0.15, 0.322, 0.025, 0x8e3321)
+    tube(0, 0.013, -0.224, -length, 0.061, coal)
+    for (const a of [-1, 1]) {
+      const x = 0.092 * a
+      tube(x, 0.012, 0.082, -0.217, 0.055, 0xd8421c)
+      s.oval(x, 0.012, 0.083, 0.054, 0.05, 0.043, 0xb53114)
+      for (const z of [0.039, -0.174]) tube(x, 0.012, z, z - 0.028, 0.06, gunmetal)
+      s.rod([x, 0.012, -0.216], [x * 0.39, 0.012, -0.364], 0.021, brass)
+    }
+    for (let i = 0; i < 4; i++) tube(0, 0.013, -0.321 - i * 0.037, -0.34 - i * 0.037, 0.082 + i * 0.007, steel)
+    e.rod([0, 0.013, -0.397], [0, 0.013, -0.456], 0.083, 0xff6111)
+    s.rod([0, 0.11, 0.036], [0, 0.11, 0.074], 0.054, coal)
+    e.rod([0, 0.11, 0.074], [0, 0.11, 0.077], 0.044, 0xffda8f)
+    s.rod([0, 0.11, 0.078], [0.028, 0.134, 0.078], 0.004, 0x9c2807)
+  } else if (id === 'nova') {
+    top = 0.166
+    tube(0, 0.013, 0.076, -length, 0.133, 0x4b364e, 16)
+    for (let j = 0; j < 5; j++) {
+      const z = -j * 0.104
+      tube(0, 0.013, z, z - 0.029, 0.143, coal, 16)
+      e.rod([0, 0.013, z], [0, 0.013, z - 0.008], 0.144, light, 0.144, 16)
+    }
+    fins(10, 0.139, -0.37, -0.089, 0x916681)
+    tube(0, 0.013, -0.408, -0.47, 0.155, 0x342a3d, 16)
+    tube(0, 0.013, -0.463, -0.485, 0.149, steel, 16)
+    sight(-0.021, 0.169)
+  } else {
+    top = 0.149
+    shells(0, 0.02, -0.103, 0.191, 0.151, 0.299, 0.031, 0x667453)
+    for (const k of [-1, 1]) {
+      shells(k * 0.114, -0.01, -0.27, 0.076, 0.128, 0.378, 0.024, 0x475548)
+      e.box(k * 0.114, 0.057, -0.298, 0.023, 0.009, 0.269, color)
+      shells(k * 0.109, 0.021, -0.453, 0.088, 0.159, 0.087, 0.014, coal)
+      s.rod([k * 0.118, 0.08, -0.359], [k * 0.118, 0.103, -0.359], 0.028, steel)
+    }
+    wheel.rod([0, 0.014, 0], [0, 0.03, 0], 0.174, shine, 0.174, 28)
+    lit.rod([0, 0.031, 0], [0, 0.038, 0], 0.138, light, 0.138, 22)
+    wheel.rod([0, 0.032, 0], [0, 0.047, 0], 0.108, gunmetal, 0.108, 18)
+    for (let i = 0; i < 18; i++)
+      wheel.at(0, 0.022, 0, (TAU * i) / 18, () =>
+        wheel.face(
+          [
+            [-0.033, 0, 0.159],
+            [0.026, 0, 0.199],
+            [0.034, 0, 0.165],
+          ],
+          ivory,
+        ),
+      )
+    spinner.position.set(0, 0, -0.378)
+    ribs(0.074, 4, 0.106)
+  }
+  s.mesh(base, finish, false, false)
+  e.mesh(base, neon, false, false)
+  if (wheel.size) wheel.mesh(spinner, finish, false, false)
+  if (lit.size) lit.mesh(spinner, neon, false, false)
+  base.add(spinner)
+  return { base, spinner, tip: new T.Vector3(0, 0.024, -length - 0.019), top }
+}
+
+function hands(short: boolean) {
+  const rig = new T.Group()
+  const s = new Shapes()
+  const glove = 0x242326,
+    leather = 0x47372e,
+    stitch = 0xa5784f,
+    shirt = 0x35454a
+  const arm = (a: XYZ, b: XYZ, k: number) => {
+    const start = new T.Vector3(...a)
+    const cut = (t: number) =>
+      start
+        .clone()
+        .lerp(new T.Vector3(...b), t)
+        .toArray() as XYZ
+    s.rod(a, b, 0.089, shirt, 0.056, 10)
+    s.rod(cut(0.26), cut(0.7), 0.082, 0x263640, 0.07, 10)
+    for (const [i, c] of [0, 1, 2].map((i) => [0.29 + i * 0.127, i === 2 ? 0x805238 : 0x394448]))
+      s.rod(cut(i), cut(i + 0.079), 0.083, c, 0.081, 9)
+    s.rod(cut(0.66), cut(0.839), 0.078, rubber, 0.068, 12)
+    s.rod(cut(0.76), cut(0.789), 0.075, stitch, 0.075, 12)
+    s.rod(cut(0.823), b, 0.068, glove, 0.057, 9)
+    if (k < 0) {
+      const [x, y, z] = cut(0.707)
+      s.rod([x, y + 0.047, z], [x + 0.012, y + 0.078, z + 0.008], 0.046, rubber, 0.046, 12)
+      s.rod([x + 0.012, y + 0.078, z + 0.008], [x + 0.015, y + 0.082, z + 0.009], 0.035, 0x7bafa2, 0.035, 8)
+    }
+  }
+  arm([0.34, -0.393, 0.364], [0.042, -0.127, 0.067], 1)
+  s.oval(0.011, -0.114, 0.065, 0.074, 0.085, 0.091, glove)
+  for (let i = 0; i < 4; i++)
+    s.rod([0.038, -0.071 - i * 0.023, 0.035], [-0.043, -0.074 - i * 0.023, 0.024], 0.019, leather)
+  if (!short) {
+    arm([-0.401, -0.365, 0.095], [-0.086, -0.105, -0.277], -1)
+    s.oval(-0.058, -0.091, -0.292, 0.076, 0.064, 0.081, glove)
+    s.rod([-0.093, -0.084, -0.236], [-0.082, 0.002, -0.291], 0.031, leather, 0.025)
+    s.oval(-0.084, -0.008, -0.287, 0.027, 0.036, 0.039, rubber)
+    for (let i = 0; i < 4; i++) {
+      const z = -0.339 + i * 0.034
+      s.rod([-0.061, -0.08, z], [0.041, -0.088, z - 0.011], 0.021, leather)
+      s.rod([0.041, -0.088, z - 0.011], [0.069, -0.048, z - 0.012], 0.02, glove, 0.016)
+      s.oval(-0.086, -0.08, z, 0.025, 0.021, 0.016, 0x574538)
+    }
+  }
+  s.mesh(rig, finish, false, false)
+  return rig
+}
+function setupLight(scene: T.Scene) {
+  scene.add(new T.HemisphereLight(0xffefd7, 0xffdccb, 1.48))
+  const key = new T.DirectionalLight(0xffb585, 3.2)
+  key.position.set(-1, 3, -3)
+  scene.add(key)
+  const rim = new T.DirectionalLight(0x73d5ff, 2.14)
+  rim.position.set(-2, 1, 1.28)
+  scene.add(rim)
+  const fill = new T.DirectionalLight(0xff5b32, 2.4)
+  fill.position.set(3, 1, 2.1)
+  scene.add(fill)
+}
+export class Arms {
+  scene = new T.Scene()
+  cam = new T.PerspectiveCamera(59, 16 / 9, 0.013, 4)
+  private holder = new T.Group()
+  private models = new Map<number, Model>()
+  private gloves = [hands(false), hands(true)]
+  private bulb = glow(this.holder, [0, 0, 0], 0xff9144, 0.42, 1)
+  private light = new T.PointLight(0xff985a, 0, 0.95, 1.6)
+  private equipped = -1
+  private tip = new T.Vector3()
+  private spin = 0
+  constructor() {
+    setupLight(this.scene)
+    this.holder.add(this.light, ...this.gloves)
+    this.scene.add(this.holder)
+  }
+  private model(i: number) {
+    if (!this.models.has(i)) this.models.set(i, forge(GUNS[i]))
+    return this.models.get(i)!
+  }
+  pose(g: Game, aspect: number, motion: boolean, dt: number) {
+    const p = g.player,
+      a = p.aim,
+      slot = g.slot,
+      model = this.model(slot)
+    const compact = slot === 1 || slot === 3
+    if (this.equipped !== slot) {
+      if (this.equipped >= 0) this.holder.remove(this.model(this.equipped).base)
+      this.equipped = slot
+      this.holder.add(model.base)
+      this.gloves[0].visible = !compact
+      this.gloves[1].visible = compact
+      this.bulb.position.copy(model.tip)
+      this.bulb.material.color.set(slot >= 7 ? g.gun.color : 0xffb755)
+      this.light.position.copy(model.tip)
+      this.light.position.y += 0.12
+      this.light.color.copy(this.bulb.material.color)
+    }
+    this.cam.aspect = aspect
+    this.cam.fov = aspect > 1.33 ? 59 : Math.min(82, 59 * Math.pow(1.33 / aspect, 0.52))
+    this.cam.updateProjectionMatrix()
+    const reload = Math.sin((Math.PI * g.reloadLeft) / g.reloadTime)
+    const high = g.gun.id === 'nova' || g.gun.id === 'gale' || g.gun.id === 'needle'
+    const swap = clamp(g.swapLeft / 0.255, 0, 1)
+    const bob = motion ? p.move * (1 - a * 0.8) * (0.61 + 0.47 * p.sprint) : 0
+    const kick = p.kick * (motion ? 0.97 : 0.22)
+    const x =
+      mix(Math.min(0.222, Math.max(0.122, aspect * 0.158)), 0, a) +
+      Math.cos(p.bob) * 0.013 * bob -
+      0.12 * reload
+    const y =
+      mix(compact ? -0.187 : high ? -0.27 : -0.23, -model.top - 0.018, a) +
+      Math.cos(p.bob * 2) * 0.012 * bob -
+      0.106 * reload -
+      0.278 * swap -
+      0.046 * p.sprint
+    const z = mix(compact ? -0.422 : high ? -0.581 : -0.52, -0.509, a) + 0.071 * kick + 0.048 * reload
+    this.holder.position.set(x, y, z)
+    this.holder.rotation.set(
+      0.055 * (1 - a) + kick * 0.109 + reload * 0.67 - swap * 0.64 - 0.12 * p.sprint,
+      0.166 * (1 - a) * Math.min(1, aspect) - reload * 0.39 + Math.cos(p.bob) * 0.017 * bob + p.sprint * 0.19,
+      -0.055 * (1 - a) + reload * 0.74 - 0.15 * p.sprint - 0.05 * swap,
+      'YXZ',
+    )
+    this.spin += dt * (3 + g.spin * 40)
+    if (g.gun.id === 'gale') model.spinner.rotation.z = this.spin
+    if (g.gun.id === 'razor') model.spinner.rotation.y = this.spin
+    this.light.intensity = g.flash * 14
+    this.bulb.visible = g.flash > 0.012
+    this.bulb.material.opacity = g.flash * 20
+    this.bulb.scale.setScalar(0.26 + g.gun.recoil * 0.27)
+    this.holder.updateMatrixWorld(true)
+    this.tip.copy(model.tip).applyMatrix4(this.holder.matrixWorld).project(this.cam)
+    this.scene.visible = !(g.gun.id === 'needle' && a > 0.83)
+  }
+  muzzle(camera: T.PerspectiveCamera) {
+    return new T.Vector3(clamp(this.tip.x, -0.88, 0.88), clamp(this.tip.y, -0.88, 0.88), 0.12)
+      .unproject(camera)
+      .sub(camera.position)
+      .normalize()
+      .multiplyScalar(0.86)
+      .add(camera.position)
+  }
+  render(renderer: T.WebGLRenderer) {
+    if (!this.scene.visible) return
+    renderer.clearDepth()
+    renderer.render(this.scene, this.cam)
+  }
+  // Orthographic catalogue art always matches the selected in-game model.
+  icons(renderer: T.WebGLRenderer) {
+    if (masks.size === GUNS.length) return masks
+    const scene = new T.Scene()
+    setupLight(scene)
+    const cam = new T.OrthographicCamera(-0.59, 0.59, 0.238, -0.238, 0.01, 8)
+    const w = 520,
+      h = 210
+    const target = new T.WebGLRenderTarget(w, h)
+    target.texture.colorSpace = T.SRGBColorSpace
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d')!
+    const depth = renderer.getClearAlpha(),
+      c = renderer.getClearColor(new T.Color())
+    renderer.setRenderTarget(target)
+    renderer.setClearColor(0, 0)
+    for (const i of GUNS.keys()) {
+      const m = this.model(i).base.clone()
+      scene.add(m)
+      const bounds = new T.Box3().setFromObject(m),
+        center = bounds.getCenter(new T.Vector3()),
+        size = bounds.getSize(new T.Vector3())
+      cam.position.copy(center).add(new T.Vector3(-2.16, 0.68, 0.75))
+      cam.lookAt(center)
+      cam.zoom = Math.min(1.16 / size.z, 0.405 / (size.y + 0.15 * size.x))
+      cam.updateProjectionMatrix()
+      renderer.clear()
+      renderer.render(scene, cam)
+      const buffer = new Uint8Array(w * h * 4)
+      renderer.readRenderTargetPixels(target, 0, 0, w, h, buffer)
+      const im = ctx.createImageData(w, h)
+      for (let j = 0; j < h; j++) im.data.set(buffer.subarray(j * w * 4, (j + 1) * w * 4), (h - 1 - j) * w * 4)
+      ctx.putImageData(im, 0, 0)
+      masks.set(i, canvas.toDataURL())
+      scene.remove(m)
+    }
+    renderer.setRenderTarget(null)
+    renderer.setClearColor(c, depth)
+    target.dispose()
+    return masks
+  }
+}

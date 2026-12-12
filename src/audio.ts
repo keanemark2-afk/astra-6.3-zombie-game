@@ -1,0 +1,322 @@
+import { GUNS, type Gun, type Options } from './content'
+import type { Game, GameEvent, Sfx } from './game'
+import { clamp, dist } from './math'
+
+type Wave = OscillatorType | 'noise'
+export class Sound {
+  private ctx?: AudioContext
+  private bus!: GainNode
+  private music!: GainNode
+  private master!: GainNode
+  private noise!: AudioBuffer
+  private last = 0
+  private tick = 0
+  private hitClock = -1
+  private stepLeft = false
+  constructor(private prefs: Options) {}
+  start() {
+    if (!window.AudioContext) return
+    if (!this.ctx) {
+      try {
+        const a = (this.ctx = new AudioContext())
+        const limit = a.createDynamicsCompressor()
+        limit.threshold.value = -16
+        limit.knee.value = 9
+        limit.ratio.value = 6
+        limit.attack.value = 0.004
+        limit.release.value = 0.195
+        limit.connect(a.destination)
+        this.master = a.createGain()
+        this.master.connect(limit)
+        this.bus = a.createGain()
+        this.bus.connect(this.master)
+        this.music = a.createGain()
+        this.music.connect(this.master)
+        this.noise = a.createBuffer(1, a.sampleRate * 2, a.sampleRate)
+        const data = this.noise.getChannelData(0)
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+        this.settings()
+      } catch {
+        this.ctx = undefined
+        return
+      }
+    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {})
+  }
+  settings() {
+    if (!this.ctx) return
+    const now = this.ctx.currentTime
+    this.master.gain.setTargetAtTime(this.prefs.muted ? 0 : this.prefs.volume, now, 0.012)
+    this.music.gain.setTargetAtTime(this.prefs.music * 0.77, now, 0.04)
+  }
+  private tone(
+    type: Wave,
+    f: number,
+    to: number,
+    dur: number,
+    volume: number,
+    delay = 0,
+    pan = 0,
+    music = false,
+    attack = 0.002,
+    cutoff = 0,
+  ) {
+    const a = this.ctx
+    if (!a || this.prefs.muted || volume < 0.0001) return
+    const begin = a.currentTime + delay,
+      end = begin + dur
+    const gain = a.createGain()
+    gain.gain.setValueAtTime(0.00001, begin)
+    gain.gain.linearRampToValueAtTime(volume, begin + attack)
+    gain.gain.exponentialRampToValueAtTime(0.00001, end)
+    const target = music ? this.music : this.bus
+    if (Math.abs(pan) > 0.01) {
+      const bal = a.createStereoPanner()
+      bal.pan.value = clamp(pan, -1, 1)
+      gain.connect(bal)
+      bal.connect(target)
+    } else gain.connect(target)
+    function filter(input: AudioNode, hz: number, last: number, mode: BiquadFilterType, q = 0.8) {
+      const flt = a!.createBiquadFilter()
+      flt.type = mode
+      flt.Q.value = q
+      flt.frequency.setValueAtTime(hz, begin)
+      flt.frequency.exponentialRampToValueAtTime(last, end)
+      input.connect(flt)
+      flt.connect(gain)
+    }
+    if (type === 'noise') {
+      const source = a.createBufferSource()
+      source.buffer = this.noise
+      source.loop = true
+      filter(source, f, to, cutoff > 0 ? 'lowpass' : 'bandpass', cutoff || 0.69)
+      source.start(begin, Math.random())
+      source.stop(end)
+    } else {
+      const source = a.createOscillator()
+      source.type = type
+      source.frequency.setValueAtTime(f, begin)
+      source.frequency.exponentialRampToValueAtTime(to, end)
+      if (cutoff) filter(source, cutoff, cutoff * 0.52, 'lowpass')
+      else source.connect(gain)
+      source.start(begin)
+      source.stop(end)
+    }
+  }
+  private fire(g: Gun) {
+    const k = GUNS.indexOf(g)
+    const pitch = [149, 117, 98, 201, 181, 114, 132, 410, 609, 93, 65, 230][k] * (0.953 + Math.random() * 0.088)
+    const level = [0.54, 0.66, 0.78, 0.34, 0.485, 0.73, 0.35, 0.36, 0.42, 0.31, 0.78, 0.47][k]
+    const length = [0.222, 0.35, 0.478, 0.152, 0.18, 0.476, 0.156, 0.29, 0.38, 0.297, 0.53, 0.359][k]
+    const energy = k >= 7
+    this.tone('sine', pitch * 1.39, 33, length * 0.97, level)
+    this.tone('noise', energy ? 2150 : 3700, energy ? 320 : 118, length, level * 1.51, 0, 0, false, 0.001, 1.11)
+    if (k < 7) {
+      this.tone('noise', 9450, 1145, 0.084, level * 0.9)
+      this.tone('triangle', pitch * 2.15, pitch * 0.51, length * 0.41, level * 0.37)
+      this.tone('noise', 870, 129, length * 1.51, level * 0.53, 0.055, -0.43)
+      this.tone('noise', 880, 162, length * 1.33, level * 0.35, 0.096, 0.45)
+      this.tone('square', 831, 263, 0.047, 0.052, 0.063)
+      if (k === 2) {
+        this.tone('noise', 1868, 320, 0.24, 0.55, 0.33)
+        this.tone('noise', 4793, 312, 0.125, 0.48, 0.455)
+      }
+      if (k === 5) this.tone('sawtooth', 1609, 80, 0.51, 0.23, 0, 0, false, 0.002, 3700)
+    } else if (k === 7) {
+      for (let j = 0; j < 5; j++)
+        this.tone(
+          'sawtooth',
+          1796 / (1 + j * 0.11),
+          210 + j * 30,
+          0.155,
+          0.11,
+          j * 0.031,
+          (j % 2 ? 1 : -1) * 0.31,
+          false,
+          0.001,
+          4200,
+        )
+    } else if (k === 8) {
+      for (let j = 0; j < 7; j++) this.tone('sine', 1751 + j * 217, 903, 0.347, 0.101, j * 0.021, Math.sin(j))
+    } else if (k === 9) this.tone('noise', 534, 120, 0.403, 0.55, 0, 0, false, 0.017, 1.05)
+    else if (k === 10) this.tone('sawtooth', 659, 69, 0.618, 0.23, 0, 0, false, 0.003, 2055)
+    else this.tone('triangle', 113, 900, 0.375, 0.23, 0.018)
+  }
+  play(name: Sfx, k = 1, pan = 0) {
+    if (!this.ctx || this.prefs.muted) return
+    const t = (w: Wave, f: number, to: number, l: number, v: number, d = 0, a = 0.003, cut = 0) =>
+      this.tone(w, f, to, l, v * k, d, pan, false, a, cut)
+    switch (name) {
+      case 'select':
+        t('triangle', 440, 621, 0.136, 0.19)
+        t('sine', 829, 659, 0.152, 0.14, 0.047)
+        break
+      case 'dash':
+        t('noise', 220, 2510, 0.394, 0.513)
+        t('sine', 208, 54, 0.293, 0.32)
+        break
+      case 'reload':
+      case 'swap':
+        t('noise', 2362, 510, 0.145, 0.41)
+        t('triangle', 246, 77, 0.161, 0.2, 0.009)
+        t('noise', 3452, 781, 0.097, 0.34, 0.108)
+        if (name === 'reload') t('noise', 270, 2317, 0.251, 0.19, 0.316)
+        break
+      case 'loaded':
+        t('noise', 5230, 670, 0.21, 0.42)
+        t('square', 231, 155, 0.072, 0.116)
+        t('sine', 682, 617, 0.089, 0.13, 0.047)
+        break
+      case 'empty':
+        t('triangle', 151, 84, 0.148, 0.21)
+        t('noise', 3270, 972, 0.079, 0.29)
+        break
+      case 'crit':
+      case 'hit':
+        if (this.ctx.currentTime - this.hitClock < 0.045) return
+        this.hitClock = this.ctx.currentTime
+        t('noise', 1054, 248, 0.13, 0.38, 0.015)
+        t('sine', name === 'crit' ? 1230 : 560, name === 'crit' ? 781 : 370, 0.164, 0.24, 0.027)
+        break
+      case 'dead':
+      case 'combo':
+        t('noise', 502, 173, 0.361, 0.58)
+        t('triangle', 369, 76, 0.214, 0.32)
+        if (name === 'combo')
+          for (let i = 0; i < 3; i++) t('sine', 425 + i * 185, 416 + i * 181, 0.31, 0.22, 0.049 * i)
+        break
+      case 'foot':
+        this.stepLeft = !this.stepLeft
+        t('noise', this.stepLeft ? 236 : 266, 87, 0.166, 0.286)
+        t('noise', 1755, 341, 0.178, 0.09, 0.02)
+        break
+      case 'pickup':
+        t('sine', 642, 684, 0.239, 0.223)
+        t('sine', 920, 999, 0.289, 0.22, 0.091)
+        break
+      case 'slam':
+      case 'boom':
+        t('noise', 2067, 75, 1.1, 0.77, 0, 0.004, 1.24)
+        t('sine', 134, 24, 0.92, 0.83)
+        t('noise', 472, 92, 0.72, 0.37, 0.057)
+        break
+      case 'ricochet':
+        t('triangle', 1415, 383, 0.26, 0.21)
+        t('noise', 3241, 1731, 0.21, 0.36)
+        break
+      case 'growl':
+      case 'boss':
+        for (let j = 0; j < 4; j++) {
+          const base = (name === 'boss' ? 32 : 48) + Math.random() * 15
+          t('sawtooth', base * (1 + j * 0.32), base * 0.88, 1.41, 0.14, j * 0.039, 0.241, 478 + j * 54)
+        }
+        t('noise', 581, 121, 1.63, 0.39, 0, 0.21)
+        break
+      case 'spit':
+        t('noise', 910, 91, 0.56, 0.43)
+        t('triangle', 280, 840, 0.134, 0.23)
+        break
+      case 'charge':
+        t('sawtooth', 62, 174, 0.83, 0.27, 0, 0.36, 840)
+        t('noise', 134, 790, 0.71, 0.28, 0, 0.29)
+        break
+      case 'hurt':
+        t('noise', 430, 105, 0.52, 0.57)
+        t('sawtooth', 137, 47, 0.48, 0.34, 0.015, 0.021, 486)
+        t('sine', 54, 46, 0.57, 0.54)
+        break
+      case 'lost':
+      case 'victory':
+      case 'clear':
+      case 'wave': {
+        const notes =
+          name === 'lost'
+            ? [220, 185, 147, 110]
+            : name === 'victory'
+              ? [220, 330, 440, 554, 660, 880]
+              : name === 'clear'
+                ? [277, 330, 415, 554]
+                : [110, 147, 165]
+        notes.forEach((f, i) => {
+          t('triangle', f, f, 0.76, 0.31, i * 0.112, 0.025)
+          t('sine', f / 2, f / 2, 1.172, 0.282, i * 0.112)
+          t('sine', f * 2.007, f * 2, 0.51, 0.091, i * 0.112 + 0.052)
+        })
+      }
+    }
+  }
+  event(e: GameEvent, g: Game) {
+    if (e.type === 'shot') this.fire(e.gun)
+    else if (e.type === 'sound') {
+      let pan = 0,
+        k = 1
+      if (e.p) {
+        const p = g.player,
+          d = dist(e.p, p)
+        pan = clamp(((e.p.x - p.x) * Math.cos(p.yaw) - (e.p.z - p.z) * Math.sin(p.yaw)) / (d || 1), -0.94, 0.94)
+        k = clamp(7 / (d + 2), 0.18, 1)
+      }
+      this.play(e.name, k, pan)
+    }
+  }
+  // An eight-bar minor-key vamp with a second, faster layer for later waves.
+  score(wave = 0) {
+    const a = this.ctx
+    if (!a || this.prefs.muted || !this.prefs.music || a.state !== 'running') return
+    const step = 60 / (wave === 0 ? 80 : wave % 6 === 0 ? 128 : 101 + Math.min(14, wave * 2)) / 4
+    if (this.last < a.currentTime - 0.15) this.last = a.currentTime
+    while (this.last < a.currentTime + 0.106) {
+      const j = this.tick++,
+        t = j % 16,
+        b = Math.floor(j / 16) % 8
+      const root = [55, 55, 41.203, 41.203, 49, 49, 36.708, 41.203][b]
+      const when = this.last - a.currentTime + 0.012
+      const scale = (n: number) => root * 2 ** (n / 12)
+      if (t === 0) {
+        for (const interval of [0, 7, b === 2 || b === 3 || b === 4 || b === 5 || b === 7 ? 16 : 15]) {
+          const f = scale(interval + 12)
+          this.tone(
+            'sawtooth',
+            f,
+            f * 0.995,
+            step * 27,
+            0.129,
+            when,
+            (interval - 6) * 0.071,
+            true,
+            step * 3,
+            470,
+          )
+          this.tone('sine', f, f * 1.002, step * 28, 0.073, when, -0.21, true, step * 3.1)
+        }
+      }
+      if (t % 2 === 0) {
+        this.tone('triangle', root * 1.04, root, step * 2.91, t % 4 ? 0.24 : 0.39, when, 0, true)
+        this.tone('sawtooth', root * 2, root * 1.99, step * 2, 0.176, when, 0, true, 0.009, 263)
+      }
+      if ((wave > 0 || j % 2 === 0) && (t % 2 === 0 || wave >= 4) && t !== 14) {
+        const f = scale([12, 19, 24, 27, 24, 19, 24, 31][(j >> 1) % 8] + 12)
+        this.tone('triangle', f, f * 1.001, step * 3.51, 0.082, when, Math.sin(j) * 0.53, true, 0.013)
+        this.tone('sine', f, f, step * 3.4, 0.049, when + step * 2.97, Math.cos(j) * 0.56, true, 0.021)
+      }
+      if (wave) {
+        if (t % 4 === 0) {
+          this.tone('sine', 128, 36, 0.346, 0.73, when, 0, true)
+          if (t % 8 === 4) this.tone('noise', 2368, 534, 0.38, 0.231, when, 0.092, true, 0.003, 1)
+        }
+        if (t % 2 === 0 || wave >= 4)
+          this.tone(
+            'noise',
+            8676,
+            5844,
+            t % 4 === 2 ? 0.195 : 0.11,
+            t % 4 === 2 ? 0.137 : 0.069,
+            when,
+            -0.14,
+            true,
+          )
+      }
+      this.last += step
+    }
+  }
+}
