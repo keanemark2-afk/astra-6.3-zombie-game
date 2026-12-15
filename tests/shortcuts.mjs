@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-// Exercise actual browser inputs, including the two slots beyond the number keys.
+// Exercise actual browser inputs, including the slots beyond the number keys.
 export async function shortcuts(page) {
   const press = (key) => page.keyboard.press(key)
   const menu = (label) => page.locator('[data-action=' + label + ']').first()
@@ -12,9 +12,39 @@ export async function shortcuts(page) {
     })
   page.setDefaultTimeout(18000)
   await menu('arsenal').click()
+  await page.waitForFunction(() => window.inspectGame().sound.shots?.length === 28)
+  await page.evaluate(() => {
+    const { sound } = window.inspectGame()
+    window.previewSlots = []
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      const index = sound.shots.indexOf(this.buffer)
+      if (index >= 0) window.previewSlots.push(index)
+      return start.apply(this, args)
+    }
+    window.restoreStart = () => {
+      AudioBufferSourceNode.prototype.start = start
+    }
+  })
   await press('ArrowRight')
-  assert.equal(await page.locator('#detail h3').textContent(), 'High Ace')
+  assert.equal(await page.locator('#detail h3').textContent(), 'Rattler')
   await press('Enter')
+  assert.equal(await menu('equip').count(), 0)
+  const eagle = page.getByRole('button', { name: 'Desert Eagle', exact: true })
+  await eagle.click()
+  await menu('audition').click()
+  await press('m')
+  await menu('audition').click()
+  await press('m')
+  assert.deepEqual(
+    await page.evaluate(() => {
+      window.restoreStart()
+      return window.previewSlots
+    }),
+    [0, Number(await eagle.getAttribute('data-index'))],
+  )
+  assert.equal(await page.locator('.wallet').innerText(), '100 CR')
+  await press('Escape')
   await mode('home')
   await menu('settings').click()
   await page.locator('[data-pref=difficulty]').selectOption('0')
@@ -22,7 +52,7 @@ export async function shortcuts(page) {
   await press('Escape')
   await menu('start').click()
   await mode('play')
-  assert.equal((await state()).slot, 1)
+  assert.equal((await state()).slot, 12)
   // Measure output from Web Audio in the isolated browser profile.
   await page.evaluate(() => {
     const { sound } = window.inspectGame()
@@ -39,11 +69,42 @@ export async function shortcuts(page) {
   await page.waitForFunction(() => window.inspectGame().prefs.muted && window.peak() < 0.00001)
   await press('m')
   await page.waitForFunction(() => !window.inspectGame().prefs.muted && window.peak() > 0.0001)
-  console.log('Verified generated sound, mute and unmute')
-  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=']
+  console.log('Verified sound, mute and unmute')
+  // Buying and previewing 28 guns takes more than one 15-second break.
+  // Keep this control test in combat with one delayed spawn, then clear it below.
+  await page.evaluate(() => {
+    const { game: g } = window.inspectGame()
+    g.shop.credits = 20000
+    g.enemies = []
+    g.queue = ['drifter']
+    g.nextSpawn = 300
+  })
+  await page.keyboard.down('s')
+  await page.waitForFunction(() => window.inspectGame().game.atShop)
+  await page.keyboard.up('s')
+  await press('e')
+  await mode('arsenal')
+  const card = (i) => page.locator('.weapon[data-index="' + i + '"]')
+  const count = await page.evaluate(() => window.inspectGame().game.weapons.length)
+  for (let index = 0; index < count; index++) {
+    if (index === 12) continue
+    await card(index).click()
+    await menu('equip').click()
+    assert.equal((await state()).slot, index)
+  }
+  await card(count + 2).click()
+  await menu('equip').click()
+  assert.equal(await page.evaluate(() => window.inspectGame().game.player.armor), 50)
+  assert.ok(await menu('equip').isDisabled())
+  await press('Escape')
+  await page.keyboard.down('w')
+  await page.waitForFunction(() => window.inspectGame().game.player.z < 10)
+  await page.keyboard.up('w')
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', 'v']
   const weapons = new Set()
-  for (const [index, key] of keys.entries()) {
-    await press(key)
+  for (let index = 0; index < count; index++) {
+    if (index < keys.length) await press(keys[index])
+    else await page.mouse.wheel(0, 120)
     await page.waitForFunction((index) => {
       const { game: g } = window.inspectGame()
       return g.slot === index && g.swapLeft === 0
@@ -58,10 +119,10 @@ export async function shortcuts(page) {
     assert.equal(s.slot, index)
     assert.ok(s.ammo < s.cap)
   }
-  assert.equal(weapons.size, 12)
-  console.log('Fired all twelve via keyboard', Array.from(weapons).join(', '))
+  assert.equal(weapons.size, 28)
+  console.log('Bought and fired the full catalog via keyboard and wheel', Array.from(weapons).join(', '))
   await press('q')
-  assert.equal((await state()).slot, 10)
+  assert.equal((await state()).slot, count - 2)
   await press('Tab')
   await mode('arsenal')
   await press('6')
@@ -75,6 +136,22 @@ export async function shortcuts(page) {
   await page.waitForFunction(() => window.inspectGame().game.reloadLeft > 0)
   await press('Space')
   await page.waitForFunction(() => window.inspectGame().game.player.dashCD > 0)
+  await page.evaluate(() => {
+    window.inspectGame().game.queue = []
+  })
+  await page.waitForFunction(() => window.inspectGame().game.onBreak)
+  await page.screenshot({ path: '.test/break.jpg' })
+  await press('n')
+  await mode('draft')
+  const perks = await page.locator('.perks').innerText()
+  await menu('break').click()
+  await mode('play')
+  await press('n')
+  await mode('draft')
+  assert.equal(await page.locator('.perks').innerText(), perks)
+  await press('1')
+  await mode('play')
+  assert.equal(await page.evaluate(() => window.inspectGame().game.wave), 2)
   await press('p')
   await mode('pause')
   await menu('settings').click()

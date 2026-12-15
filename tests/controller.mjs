@@ -31,7 +31,7 @@ export async function controller(page) {
   }
   const mode = async (name) => assert.equal(await page.getAttribute('body', 'data-mode'), name)
   const snap = async (name) => page.screenshot({ path: '.test/controller' + name + '.jpg', quality: 95 })
-  const [A, B, X, Y, LB, RB, LT, RT, , START, , , UP, DOWN, LEFT, RIGHT] = Array.from(
+  const [A, B, X, Y, LB, RB, LT, RT, , START, , R3, UP, DOWN, LEFT, RIGHT] = Array.from(
     { length: 16 },
     (_, i) => i,
   )
@@ -59,9 +59,12 @@ export async function controller(page) {
   await tap(A)
   await mode('arsenal')
   await tap(RIGHT)
+  assert.equal(await page.locator('[data-action=equip]').count(), 0)
+  assert.ok(await page.locator('[data-action=audition]').isEnabled())
   await tap(A)
+  await mode('arsenal')
+  await tap(B)
   await mode('home')
-  assert.equal(await page.evaluate(() => window.inspectGame().prefs.gun), 1)
   await tap(A)
   await mode('play')
   assert.ok(!(await page.evaluate(() => document.pointerLockElement)))
@@ -74,7 +77,7 @@ export async function controller(page) {
         g.player.z < 9.4 &&
         g.player.yaw < 0 &&
         g.player.pitch < -0.025 &&
-        g.ammo.rounds < 8
+        g.ammo.rounds < 12
       )
     },
     null,
@@ -86,27 +89,53 @@ export async function controller(page) {
   await tap(A)
   assert.ok(await page.evaluate(() => window.inspectGame().game.player.dashCD > 0))
   await tap(RB)
+  assert.equal(await page.evaluate(() => window.inspectGame().game.slot), 12)
+  await page.evaluate(() => {
+    const g = window.inspectGame().game
+    Object.assign(g.player, { x: 0, z: 15, dx: 0, dz: 0, dash: 0, vx: 0, vz: 0 })
+  })
+  await tap(UP)
+  await mode('arsenal')
+  await tap(A)
+  await mode('arsenal')
+  await tap(DOWN)
+  await tap(A)
+  await mode('arsenal')
   assert.equal(await page.evaluate(() => window.inspectGame().game.slot), 2)
+  await tap(B)
+  await mode('play')
   await tap(LB)
-  assert.equal(await page.evaluate(() => window.inspectGame().game.slot), 1)
+  assert.equal(await page.evaluate(() => window.inspectGame().game.slot), 12)
   await tap(Y)
   assert.equal(await page.evaluate(() => window.inspectGame().game.slot), 2)
   await tap(UP)
   await mode('arsenal')
   await tap(DOWN)
-  await tap(A)
+  await tap(X)
+  assert.equal(await page.locator('.wallet').innerText(), '50 CR')
+  assert.equal(await page.evaluate(() => window.inspectGame().game.slot), 12)
+  await tap(B)
   await mode('play')
-  assert.equal(await page.evaluate(() => window.inspectGame().game.slot), 5)
   await tap(START)
   await mode('pause')
   await tap(B)
   await mode('play')
   await page.evaluate(() => {
     const g = window.inspectGame().game
-    g.phase = 'won'
-    g.continueRun()
+    g.enemies = []
+    g.queue = []
+    const box = g.caches[0]
+    Object.assign(g.player, { x: box.x, z: box.z + 1.88, vx: 0, vz: 0, dashCD: 0 })
   })
   await hold([])
+  await tap(A)
+  assert.ok(
+    await page.evaluate(() => {
+      const g = window.inspectGame().game
+      return g.caches[0].openedAt && g.player.dashCD === 0 && g.shop.credits > 50
+    }),
+  )
+  await tap(R3)
   await mode('draft')
   await tap(RIGHT)
   const perk = await page.evaluate(() => window.inspectGame().game.choices[1].id)

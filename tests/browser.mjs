@@ -1,3 +1,7 @@
+import { heights } from './heights.mjs'
+import { street } from './street.mjs'
+import { motel } from './motel.mjs'
+import { west } from './west.mjs'
 import { survival } from './survival.mjs'
 import { visual, mobile } from './visual.mjs'
 import assert from 'node:assert/strict'
@@ -65,6 +69,10 @@ try {
       await page.screenshot({ path: '.test/view' + i + '.jpg', quality: 94 })
     }
   } else if (prod) await production(page)
+  else if (flag('motel')) await motel(page)
+  else if (flag('heights')) await heights(page)
+  else if (flag('street')) await street(page)
+  else if (flag('west')) await west(page)
   else if (flag('survival')) await survival(page)
   else if (flag('shortcuts')) await shortcuts(page)
   else if (flag('controller')) await controller(page)

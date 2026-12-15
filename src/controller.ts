@@ -1,10 +1,10 @@
 import type { Options } from './content'
 import type { Game, Input } from './game'
 import type { Mode } from './interface'
-import { clamp } from './math'
+import { clamp, mod } from './math'
 
 // The browser's standard layout maps the same controls on Xbox and PlayStation pads.
-const [A, B, X, Y, LB, RB, LT, RT, VIEW, START, L3, , UP, DOWN, LEFT, RIGHT] = Array.from(
+const [A, B, X, Y, LB, RB, LT, RT, VIEW, START, L3, R3, UP, DOWN, LEFT, RIGHT] = Array.from(
   { length: 16 },
   (_, i) => i,
 )
@@ -83,6 +83,7 @@ export class Controller {
   }
   private menu(mode: Mode, dx: number, dy: number, ok: boolean, back: boolean) {
     if (back) {
+      if (mode === 'draft') this.act('break')
       if (mode === 'pause') this.act('resume')
       if (mode === 'lost' || mode === 'won') this.act('home')
       if (mode === 'arsenal' || mode === 'settings' || mode === 'help') this.act('back')
@@ -104,13 +105,13 @@ export class Controller {
       return
     }
     if (ok) {
-      if (mode === 'arsenal') this.act('equip')
+      if (mode === 'arsenal') this.act('confirm')
       else current.click()
     } else if (dx || dy) {
-      const stride = mode === 'arsenal' ? 3 : 1
-      const next = (index + dx + dy * stride + items.length) % items.length
+      const stride = mode === 'arsenal' && items.length > 3 ? 3 : 1
+      const next = mod(index + dx + dy * stride, items.length)
       items[next].focus()
-      if (mode === 'arsenal') this.act('gun', next)
+      if (mode === 'arsenal') this.act('gun', Number(items[next].dataset.index))
     }
   }
   update(now: number, mode: Mode) {
@@ -153,6 +154,7 @@ export class Controller {
         this.act('arsenal')
         return
       }
+      if (press(R3)) this.act('ready')
       if (press(Y)) this.act('previous')
       if (press(LB) || press(LEFT)) this.act('back')
       if (press(RB) || press(RIGHT)) this.act('next')
@@ -163,6 +165,10 @@ export class Controller {
       return
     }
     if (transition) this.focus(mode)
+    if (mode === 'arsenal' && press(X) && document.querySelector('[data-action=sell]')) {
+      this.act('sell')
+      return
+    }
     if (press(START) && (mode === 'pause' || mode === 'home')) {
       this.act(mode === 'home' ? 'start' : 'resume')
       return
@@ -192,7 +198,8 @@ export class Controller {
     cmd.fire ||= this.held[RT]
     cmd.aim ||= this.held[LT]
     cmd.reload ||= this.reload
-    cmd.dash ||= this.dash
+    if (this.dash && g.canUse) cmd.interact = true
+    else cmd.dash ||= this.dash
     this.dash = this.reload = false
   }
 }

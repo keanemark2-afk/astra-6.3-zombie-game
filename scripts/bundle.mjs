@@ -12,7 +12,7 @@ export async function bundle(entry, output, dev = false) {
     outdir: '.test',
     legalComments: 'none',
     define: { __TEST__: JSON.stringify(dev) },
-    loader: { '.png': 'dataurl', '.woff2': 'dataurl', '.woff': 'dataurl', '.svg': 'dataurl' },
+    loader: { '.wav': 'binary', '.png': 'dataurl', '.woff2': 'dataurl', '.woff': 'dataurl', '.svg': 'dataurl' },
   })
   const css = result.outputFiles.find((f) => f.path.endsWith('.css'))?.text || ''
   const js = result.outputFiles.find((f) => f.path.endsWith('.js')).text.replace(/<\/script/gi, '<\\/script')

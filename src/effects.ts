@@ -1,7 +1,20 @@
+import { SOUTH } from './district'
 import * as T from 'three'
+import { X, Z } from './arena'
+import { WEST } from './west'
 import type { Game, GameEvent } from './game'
 import { Shapes, metal, neon, spot, paint } from './geometry'
 import { clamp, TAU, type Vec } from './math'
+import {
+  howlRadius,
+  leapRadius,
+  leapTarget,
+  slamRadius,
+  healRadius,
+  rootsRadius,
+  rushTime,
+  plated,
+} from './reactions'
 
 const v = (p: Vec) => new T.Vector3(p.x, p.y, p.z)
 const Y = new T.Vector3(0, 1, 0)
@@ -38,6 +51,7 @@ interface Ring {
   color: number
 }
 interface Decal {
+  y: number
   x: number
   z: number
   size: number
@@ -163,11 +177,11 @@ export class Effects {
       70,
     )
     this.batches = [this.mist, this.lines, this.circles, this.hazard, this.stains]
-    const pos = new Float32Array(360 * 3)
+    const pos = new Float32Array(500 * 3)
     for (let i = 0; i < pos.length; i += 3) {
-      pos[i] = random() * 46 - 23
+      pos[i] = WEST.edge + random() * (X - WEST.edge)
       pos[i + 1] = random() * 11
-      pos[i + 2] = random() * 38 - 19
+      pos[i + 2] = random() * (SOUTH + Z) - Z
     }
     const gt = new T.BufferGeometry()
     gt.setAttribute('position', new T.BufferAttribute(pos, 3))
@@ -248,18 +262,32 @@ export class Effects {
     }
     if (event.type !== 'burst') return
     const { fx, p, radius } = event
-    const blood = fx === 'blood' || fx === 'down'
+    const blood = fx === 'blood' || fx === 'down' || fx === 'head'
     if (gore && fx === 'down') {
       if (this.decals.length >= 70) this.decals.shift()
-      this.decals.push({ x: p.x, z: p.z, size: 1.53 + random() * 0.92, turn: random() * TAU })
+      this.decals.push({
+        x: p.x,
+        y: event.floor ?? 0,
+        z: p.z,
+        size: 1.53 + random() * 0.92,
+        turn: random() * TAU,
+      })
     }
     const palettes = {
       blood: [0x490d19, 0x991523, 0xc22314],
+      head: [0x631222, 0xde341b, 0x970e1d],
+      howl: [0xff469d, 0xb648ff, 0xffabdc],
+      pounce: [0x46ffee, 0xeafcff],
+      mend: [0x43ff83, 0xd9ffdf],
+      roots: [0xffb120, 0xe87805, 0xffec88],
       down: [0x4e1022, 0x741328, 0xbe261b],
       spark: [0xffeaa5, 0xff8a38],
       ice: [0x8cd6ff, 0xdceeff],
       acid: [0xd6fe32, 0x68c423],
       dust: [0x846f65],
+      rocket: [0xff591b, 0xffaa2e, 0xffea89],
+      void: [0xa842ff, 0xd58afd, 0x978dff],
+      sonic: [0x45fffb, 0x82ffe6],
       nova: [0xff1b69, 0xff9a32, 0xffcb99],
       fire: [0xfd5e16, 0xffcd2e],
       pulse: [0xffc73c, 0xfffe91],
@@ -269,19 +297,47 @@ export class Effects {
     if (radius) {
       this.rings.push({ p: v(p), radius, life: 0.33, max: 0.33, color: palette[0] })
     }
-    const count = radius ? 57 : fx === 'down' ? 25 : fx === 'blood' ? 8 : fx === 'fire' ? 2 : 4
+    if (fx === 'roots')
+      for (let i = 0; i < 16; i++) {
+        const a = (i * TAU) / 16
+        const start = v(p).add(new T.Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(rootsRadius * 0.87))
+        this.ray(
+          start,
+          start
+            .clone()
+            .lerp(v(p), 0.38)
+            .add(new T.Vector3(0, 0.82 + random() * 1.22, 0)),
+          0.093,
+          '#ffac32',
+          0.39,
+        )
+      }
+    const head = fx === 'head'
+    const count = radius ? 57 : fx === 'down' ? 19 : head ? 16 : fx === 'blood' ? 8 : fx === 'fire' ? 2 : 4
+    if (head) {
+      // A short starburst stays readable even with blood effects disabled.
+      for (let i = 0; i < 7; i++) {
+        const a = (i * TAU) / 7 + random() * 0.27
+        const out = new T.Vector3(Math.cos(a), 0.4 + random(), Math.sin(a)).multiplyScalar(
+          0.18 + random() * 0.18,
+        )
+        this.ray(v(p).addScaledVector(out, 0.33), v(p).add(out), 0.026, '#ffce71', 0.107)
+      }
+    }
     for (let i = 0; i < count; i++) {
       const f = (radius ? radius * 4 : 4) * (0.32 + random() * 0.76),
         a = random() * TAU
+      const jet = event.direction
+      const carry = jet ? f * (head ? 1.35 : 0.83) : 0
       this.particle(
         p,
         palette[i % palette.length],
         (0.022 + random() * 0.052) * (radius ? 1.35 : fx === 'spark' ? 0.36 : 1),
         0.13 + random() * (radius ? 0.39 : 0.26),
         blood ? 18 : 9,
-        Math.sin(a) * f,
-        f * (random() - 0.23),
-        Math.cos(a) * f,
+        Math.sin(a) * f + (jet?.x ?? 0) * carry,
+        f * (random() - (head ? -0.46 : 0.23)) + (jet?.y ?? 0) * carry,
+        Math.cos(a) * f + (jet?.z ?? 0) * carry,
       )
     }
   }
@@ -298,12 +354,19 @@ export class Effects {
     const eye = v(g.eye)
     for (const batch of this.batches) batch.count = 0
     const time = g.time
+    for (const b of g.beats) {
+      if (b.radius < 0) continue
+      const center = new T.Vector3(b.x, b.y + 0.092, b.z)
+      this.ring(center, b.radius, 0xcd69ff)
+      this.ring(center, b.radius + 0.16, 0xffd7ff)
+      this.ring(center.add(new T.Vector3(0, 0.35, 0)), b.radius, 0x9d49ed)
+    }
     this.haze.position.set(Math.sin(time * 0.73) * 1.4, 0.47 * Math.cos(time * 0.26), Math.sin(time * 0.35))
     for (const z of g.enemies) {
       if (z.hp <= 0) continue
       if (z.burn > 0 || z.ice > 0) {
         this.particle(
-          { x: z.x + random() * 0.45 - 0.225, y: random() * 1.5 + 0.09, z: z.z + random() * 0.43 - 0.22 },
+          { x: z.x + random() * 0.45 - 0.225, y: z.y + random() * 1.5 + 0.09, z: z.z + random() * 0.43 - 0.22 },
           z.burn > 0 ? (random() > 0.5 ? 0xff5d13 : 0xffb31b) : 0xaceaff,
           0.05,
           0.27,
@@ -313,28 +376,103 @@ export class Effects {
           0,
         )
       }
+      if (z.frenzy > 0) {
+        this.ring(new T.Vector3(z.x, z.y + 0.05, z.z), 0.44 * z.size, 0xff4cba)
+      }
+      if (plated(z)) {
+        this.ring(new T.Vector3(z.x, z.y + 0.68, z.z), 0.47, 0x548fff)
+      }
       if (z.wind <= 0) continue
-      const p = new T.Vector3(z.x, 0.048, z.z),
+      const p = new T.Vector3(z.x, z.y + 0.048, z.z),
         f = 1 - z.wind / z.delay
-      if (z.action === 'slam') {
-        this.ring(p, 5.25, 0xff3711, true)
-        this.ring(p, 5.25, 0xff4215)
-        this.ring(p, 5.25 * f, 0xffcf5b)
+      if (z.action === 'blink' && z.mark) {
+        const dest = v(z.mark)
+        dest.y += 0.06
+        this.ring(dest, 0.85, 0xc48cff)
+        beam(this.lines, p, dest, 0.025 + f * 0.033, tone.set(0xa85bff))
+      } else if (z.action === 'drain' || z.action === 'flare') {
+        const drain = z.action === 'drain',
+          radius = drain ? 5.6 : 3.35,
+          color = drain ? 0xff2c89 : 0xff6714
+        this.ring(p, radius, color, true)
+        this.ring(p, radius, color)
+        this.ring(p, (1 - f) * radius, color)
+        if (drain)
+          beam(
+            this.lines,
+            p.clone().add(new T.Vector3(0, 1, 0)),
+            eye.clone().lerp(p, 0.06),
+            0.019 + f * 0.044,
+            tone.set(color),
+          )
+      } else if (z.action === 'roots' && z.mark) {
+        const mark = v(z.mark)
+        mark.y += 0.064
+        this.ring(mark, rootsRadius, 0xff9618, true)
+        this.ring(mark, rootsRadius, 0xff9b17)
+        this.ring(mark, rootsRadius * (1 - f), 0xffeb8a)
+        for (let j = 0; j < 8; j++) {
+          const a = (j * TAU) / 8
+          const base = mark.clone().add(new T.Vector3(Math.cos(a) * rootsRadius, 0, Math.sin(a) * rootsRadius))
+          beam(
+            this.lines,
+            base,
+            base.clone().add(new T.Vector3(0, 0.16 + 0.36 * f, 0)),
+            0.068,
+            tone.set(0xffcd45),
+          )
+        }
+      } else if (['mend', 'beat', 'call', 'echo'].includes(z.action)) {
+        const medic = z.action === 'mend',
+          color = medic ? 0x60ff99 : z.action === 'call' ? 0xffab31 : 0xcf76ff
+        if (medic) this.ring(p, healRadius, color)
+        for (let j = 0; j < 3; j++) {
+          const phase = (f + j / 3) % 1
+          this.ring(p.clone().add(new T.Vector3(0, 0.09 + phase * 1.74, 0)), (1 - phase) * 1.11 + 0.39, color)
+        }
+      } else if (z.action === 'slam' || z.action === 'howl') {
+        const howl = z.action === 'howl'
+        const radius = howl ? howlRadius : slamRadius(z)
+        this.ring(p, radius, howl ? 0xba186f : 0xff3711, true)
+        this.ring(p, radius, howl ? 0xff469d : 0xff4215)
+        this.ring(p, radius * f, howl ? 0xffccff : 0xffcf5b)
+        if (howl)
+          for (let i = 0; i < 3; i++)
+            this.ring(
+              p.clone().add(new T.Vector3(0, 1.5 + i * 0.15, 0)),
+              0.3 + ((f + i / 3) % 1) * 0.57,
+              0xff82de,
+            )
+      } else if (z.action === 'leap') {
+        const target = v(leapTarget(z))
+        target.y += 0.054
+        this.ring(target, leapRadius, 0xff4a13, true)
+        this.ring(target, leapRadius, 0xff6421)
+        this.ring(target, leapRadius * (1 - f), 0xffffa8)
+        const path = target.clone().sub(p)
+        for (let j = 0; j < 8; j++)
+          beam(
+            this.lines,
+            p.clone().addScaledVector(path, j / 10),
+            p.clone().addScaledVector(path, j / 10 + 0.063),
+            0.059,
+            tone.set(0x55fff0),
+          )
       } else if (z.action === 'rush') {
         for (let i = -1; i <= 1; i++) {
           const a = p.clone().add(new T.Vector3(i * z.dz, 0, -i * z.dx))
           beam(
             this.lines,
             a,
-            a.clone().add(new T.Vector3(z.dx * 12.4, 0, z.dz * 12.4)),
+            a.clone().add(new T.Vector3(z.dx, 0, z.dz).multiplyScalar(13.8 * rushTime(z))),
             i === 0 ? 0.023 + f * 0.12 : 0.05,
-            tone.set(0xff4316),
+            tone.set(z.kind === 'skater' ? 0xffc028 : 0xff4316),
           )
         }
       } else if (z.action === 'spit') {
         push(
           this.mist,
-          new T.Vector3(z.x + z.dx * 0.33, z.size * 1.5, z.z + z.dz * 0.33),
+          new T.Vector3(z.x + z.dx * 0.33, z.y + z.size * 1.5, z.z + z.dz * 0.33),
           vec.setScalar(0.196 * f),
           tone.set(z.kind === 'usher' ? 0xff273e : 0xd9ff35),
         )
@@ -344,7 +482,7 @@ export class Effects {
       d.life -= dt
       d.vel.y -= dt * d.gravity
       d.pos.addScaledVector(d.vel, dt)
-      if (d.life > 0 && d.pos.y > 0) {
+      if (d.life > 0 && d.pos.y > -3.4) {
         const fade = clamp((d.pos.distanceTo(eye) - 0.32) / 1.2, 0, 1)
         if (fade)
           push(this.mist, d.pos, vec.setScalar(d.size * fade * Math.sqrt(d.life / d.time)), tone.set(d.color))
@@ -366,7 +504,7 @@ export class Effects {
       for (const d of this.decals) {
         push(
           this.stains,
-          new T.Vector3(d.x, 0.006, d.z),
+          new T.Vector3(d.x, d.y + 0.017, d.z),
           vec.setScalar(d.size),
           tone.set(0x491221),
           rot.setFromEuler(new T.Euler(-Math.PI / 2, d.turn, 0, 'YXZ')),
@@ -374,13 +512,25 @@ export class Effects {
       }
     for (const o of g.orbs) {
       const saw = o.type === 'razor',
-        c = saw ? 0xc5ff63 : o.type === 'nova' ? 0xff477a : o.type === 'flare' ? 0xff3737 : 0xc4fe42
+        rocket = o.type === 'rocket' || o.type === 'swarm',
+        c = rocket
+          ? 0xff9231
+          : o.type === 'void'
+            ? 0xba76ff
+            : saw
+              ? 0xc5ff63
+              : o.type === 'nova'
+                ? 0xff477a
+                : o.type === 'flare'
+                  ? 0xff3737
+                  : 0xc4fe42
       // Visuals leave the visible weapon and converge on the gameplay path.
       // Keep the first few frames and the tail of the trail outside the camera.
       const p = v(o),
         velocity = v(o.velocity)
       const distance = p.distanceTo(eye)
-      const departing = (saw || o.type === 'nova') && p.clone().sub(eye).dot(velocity) > 0
+      const departing =
+        (saw || rocket || o.type === 'void' || o.type === 'nova') && p.clone().sub(eye).dot(velocity) > 0
       const length = Math.min(velocity.length() * 0.084, Math.max(0, distance - 0.87))
       const a = velocity.normalize().multiplyScalar(-length).add(p)
       if (departing) {
@@ -388,10 +538,22 @@ export class Effects {
         a.lerp(muzzle, clamp((3.5 - distance + length) / 3.1, 0, 1))
       }
       const size = clamp(p.distanceTo(eye) * 0.29, 0.12, 1)
-      push(this.mist, p, vec.set(0.187, saw ? 0.034 : 0.187, 0.187).multiplyScalar(size), tone.set(c))
-      if (saw) this.ring(p, 0.281 * size, c)
-      else push(this.mist, p, vec.set(0.122, 0.214, 0.122).multiplyScalar(size), tone.set(0xfffec7))
-      beam(this.lines, p, a, 0.061 * size, tone.set(c))
+      if (rocket) {
+        const axis = p.clone().sub(a).normalize()
+        const tip = p.clone().addScaledVector(axis, 0.26 * size)
+        const tail = p.clone().addScaledVector(axis, -0.31 * size)
+        beam(this.lines, tail, tip, 0.225 * size, tone.set(0x48545b))
+        beam(this.lines, p, tip, 0.247 * size, tone.set(0xff6533))
+        push(this.mist, tail, vec.setScalar(0.141 * size), tone.set(0xffeda9))
+        beam(this.lines, tail, a, 0.095 * size, tone.set(0xffb438))
+        this.particle(a, 0x8c8683, 0.142 * size, 0.52, 1, random() - 0.5, 0.48, random() - 0.5)
+      } else {
+        push(this.mist, p, vec.set(0.187, saw ? 0.034 : 0.187, 0.187).multiplyScalar(size), tone.set(c))
+        if (o.type === 'void') this.ring(p, 0.4 * size, c)
+        if (saw) this.ring(p, 0.281 * size, c)
+        else push(this.mist, p, vec.set(0.122, 0.214, 0.122).multiplyScalar(size), tone.set(0xfffec7))
+        beam(this.lines, p, a, 0.061 * size, tone.set(c))
+      }
       this.particle(p, c, 0.059 * size, 0.2, 2, random() - 0.5, random() - 0.5, random() - 0.5)
     }
     const counts = [0, 0]
@@ -406,7 +568,7 @@ export class Effects {
       }
       const m = this.loot[k][i]
       m.visible = true
-      m.position.set(drop.x, 0.417 + 0.068 * Math.sin(time * 3 + drop.id), drop.z)
+      m.position.set(drop.x, drop.y + 0.417 + 0.068 * Math.sin(time * 3 + drop.id), drop.z)
       m.rotation.y = time * 1.74
     }
     for (const batch of this.batches) {

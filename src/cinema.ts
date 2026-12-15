@@ -1,7 +1,9 @@
+import { SOUTH } from './district'
 import * as T from 'three'
 import movie from '../art/cicada.png'
 import { Shapes, paint, panel, glow, neon, matte, shade, type XYZ } from './geometry'
 import { TAU, rng } from './math'
+import { WEST } from './west'
 
 const magenta = 0xff1460,
   ice = 0x44ffec,
@@ -112,7 +114,7 @@ function movieScreen(scene: T.Scene, s: Shapes, t: Shapes) {
 }
 function carnival(scene: T.Scene, s: Shapes) {
   const ride = new T.Group()
-  ride.position.set(-34, 13, -21)
+  ride.position.set(-40, 13, -28)
   ride.rotation.y = 1
   scene.add(ride)
   const wheel = new Shapes(),
@@ -139,7 +141,7 @@ function carnival(scene: T.Scene, s: Shapes) {
   star(lights, 0, 0, 1.04, 1.62)
   wheel.mesh(ride, matte, false, false)
   lights.mesh(ride, neon, false, false)
-  for (const k of [-1, 1]) s.rod([-34, 13, -21], [-34 + 3.98 * k, 0, -21 - 6.45 * k], 0.395, iron)
+  for (const k of [-1, 1]) s.rod([-40, 13, -28], [-40 + 3.98 * k, 0, -28 - 6.45 * k], 0.395, iron)
   return ride
 }
 function fence(s: Shapes, t: Shapes, x: number, z: number, yaw: number, length: number, r: () => number) {
@@ -172,7 +174,7 @@ function fence(s: Shapes, t: Shapes, x: number, z: number, yaw: number, length: 
 }
 function service(scene: T.Scene, s: Shapes, t: Shapes, side: number) {
   const a = -side * Math.PI * 0.5,
-    x = side * 23.6,
+    x = side < 0 ? WEST.edge - 0.6 : 23.6,
     z = side * 1.3
   const w = side > 0 ? 11.84 : 8.4
   s.at(x, 0, z, a, () => {
@@ -213,10 +215,11 @@ export function driveIn(scene: T.Scene) {
     rand = rng(3226)
   const film = movieScreen(scene, s, t)
   const ride = carnival(scene, s)
-  fence(s, t, 0, 19.4, Math.PI, 47, rand)
+  fence(s, t, 0, SOUTH + 0.4, Math.PI, 47, rand)
   for (const side of [-1, 1]) {
     fence(s, t, 17.61 * side, -19.56, 0, 11.7, rand)
-    for (const end of [-1, 1]) fence(s, t, 23.46 * side, 12.17 * end, -side * Math.PI * 0.5, 14.6, rand)
+    for (const end of [-1, 1])
+      fence(s, t, side < 0 ? WEST.edge - 0.46 : 23.46, 12.17 * end, -side * Math.PI * 0.5, 14.6, rand)
     service(scene, s, t, side)
   }
   s.box(0, 3.32, 21.73, 10.31, 6.68, 5, 0x3a2839)
@@ -243,7 +246,7 @@ export function driveIn(scene: T.Scene) {
   scene.add(m)
   for (let i = 0; i < 10; i++) {
     const group = i % 2 ? -1 : 1,
-      x = group * (24 + rand() * 12),
+      x = group * (group < 0 ? 44 + rand() * 12 : 26 + rand() * 12),
       z = rand() * 45 - 23
     s.box(x, 1.72, z, 4.28, 3.44, 6.52, 0x23233a)
     t.box(x, 3.36, z, 4.36, 0.142, 6.59, i % 3 ? 0xbc2b74 : 0xff7c31)

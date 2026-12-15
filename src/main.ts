@@ -1,6 +1,6 @@
 import { ARENAS } from './arena'
 import './style.css'
-import { CODES, DEFAULTS, DIFFICULTY, GUNS, type Options } from './content'
+import { CODES, DEFAULTS, GUNS, STARTER, DIFFICULTY, type Options } from './content'
 import { Game } from './game'
 import { Menu, find, formatPref, type Mode } from './interface'
 import { Hud } from './hud'
@@ -24,7 +24,6 @@ try {
       Object.assign(prefs, { [k]: v })
   }
   if (!ARENAS[prefs.location]) prefs.location = 0
-  if (!GUNS[prefs.gun]) prefs.gun = 0
   if (!DIFFICULTY[prefs.difficulty]) prefs.difficulty = 1
   if (![0, 1, 2].includes(prefs.quality)) prefs.quality = 1
   prefs.volume = clamp(prefs.volume, 0, 1)
@@ -32,6 +31,8 @@ try {
   prefs.sensitivity = clamp(prefs.sensitivity, 0.15, 3)
   prefs.fov = clamp(prefs.fov, 55, 96)
   if (Number.isSafeInteger(saved.best)) best = Math.max(0, saved.best)
+  // Retire the legacy permanent inventory without discarding preferences or the record.
+  if ('shop' in saved) save()
 } catch {
   /* Private browsing can disable local storage. */
 }
@@ -45,6 +46,7 @@ document.body.innerHTML =
   '<canvas id="world" aria-label="Dead Shift 3D game"></canvas><canvas id="hud"></canvas><div id="touch" hidden></div><div id="backdrop"></div><canvas id="sparks"></canvas><div id="screen"></div>'
 const canvas = find<HTMLCanvasElement>('#world')
 const menu = new Menu(),
+  ready = find<HTMLButtonElement>('#touch .ready'),
   sound = new Sound(prefs),
   hud = new Hud(find('#hud'))
 let game: Game | undefined,
@@ -100,7 +102,7 @@ function show(next: Mode) {
 }
 function start() {
   if (!graphics()) return
-  game = new Game(prefs.difficulty, prefs.gun, __TEST__ ? 312 : undefined, ARENAS[prefs.location])
+  game = new Game(prefs.difficulty, STARTER, __TEST__ ? 312 : undefined, ARENAS[prefs.location])
   record = false
   view!.reset()
   view!.prepare()
@@ -119,6 +121,11 @@ function fullscreen() {
 }
 function act(action: string, n = 0) {
   sound.start()
+  if (action === 'confirm' && mode === 'arsenal') action = game && previous !== 'lost' ? 'equip' : 'audition'
+  if (action === 'audition') {
+    if (mode === 'arsenal' && GUNS[menu.choice]) sound.fire(GUNS[menu.choice])
+    return
+  }
   if (!['back', 'next', 'previous', 'mute', 'screen', 'pause'].includes(action)) sound.play('select', 0.61)
   switch (action) {
     case 'start':
@@ -145,14 +152,41 @@ function act(action: string, n = 0) {
     case 'gun':
       menu.select(n)
       break
-    case 'equip':
-      if (game && previous !== 'lost') game.equip(menu.choice)
-      else {
-        prefs.gun = menu.choice
-        save()
+    case 'break':
+      if (mode === 'draft' && game) {
+        game.returnToBreak()
+        show('play')
       }
+      break
+    case 'ready':
+      if (mode === 'play' && game?.onBreak) {
+        game.finishBreak()
+        show('draft')
+      }
+      break
+    case 'sell':
+    case 'equip': {
+      if (mode !== 'arsenal' || !game || previous === 'lost') break
+      const i = menu.choice
+      const selling = action === 'sell'
+      if (selling || !game.shop.owns(i)) {
+        if (!(selling ? game.sell(i) : game.purchase(i))) {
+          sound.play('empty')
+          break
+        }
+        sound.play('pickup')
+        if (!selling && i < GUNS.length) game.equip(i)
+        const scroll = find('.gallery').scrollTop
+        show('arsenal')
+        find('.gallery').scrollTop = scroll
+        menu.select(i)
+        find<HTMLButtonElement>('.weapon[aria-pressed="true"]').focus({ preventScroll: true })
+        break
+      }
+      game.equip(i)
       show(previous)
       break
+    }
     case 'previous':
       if (game) game.equip(game.previous)
       break
@@ -161,10 +195,10 @@ function act(action: string, n = 0) {
         show(previous)
         break
       }
-      if (game) game.equip(mod(game.slot - 1, GUNS.length))
+      if (game) game.cycle(-1)
       break
     case 'next':
-      if (game) game.equip(mod(game.slot + 1, GUNS.length))
+      if (game) game.cycle(1)
       break
     case 'perk':
       if (game?.phase === 'draft' && game.choices[n]) {
@@ -192,7 +226,6 @@ function act(action: string, n = 0) {
       Object.assign(prefs, defaults, {
         location: prefs.location,
         difficulty: game ? prefs.difficulty : defaults.difficulty,
-        gun: prefs.gun,
       })
       configure()
       show('settings')
@@ -243,25 +276,36 @@ window.addEventListener(
       run('mute')
       return
     }
-    if (e.code === 'Escape' || (mode === 'arsenal' && e.code === 'Tab' && previous === 'play')) {
-      if (mode === 'pause') run('resume')
+    if (
+      e.code === 'Escape' ||
+      (mode === 'arsenal' &&
+        (e.code === 'Tab' || e.code === 'KeyB' || e.code === 'KeyE') &&
+        (previous === 'play' || previous === 'draft'))
+    ) {
+      if (mode === 'draft') run('break')
+      else if (mode === 'pause') run('resume')
       else if (['help', 'settings', 'arsenal'].includes(mode)) run('back')
       else if (['won', 'lost'].includes(mode)) run('home')
       return
     }
     if (inField) return
     if (mode === 'arsenal' && slot >= 0) {
-      run('gun', slot)
-      menu.root.querySelectorAll<HTMLButtonElement>('.weapon')[slot].focus()
+      const card = find<HTMLButtonElement>(`.weapon[data-index="${slot}"]`)
+      if (card) {
+        run('gun', slot)
+        card.focus()
+      }
       return
     }
+    if (mode === 'arsenal' && e.code === 'KeyX' && find('[data-action=sell]')) run('sell')
+    if (mode === 'draft' && (e.code === 'KeyB' || e.code === 'Tab')) run('arsenal')
     if (mode === 'draft' && slot >= 0 && slot < 3) run('perk', slot)
     if (mode === 'pause' && e.code === 'KeyP') run('resume')
     if (e.code === 'Enter') {
       if (mode === 'arsenal' && tag === 'BUTTON' && (e.target as HTMLElement).matches('.weapon')) {
         menu.select(Number((e.target as HTMLElement).dataset.index))
-        run('equip')
-      } else if (mode === 'arsenal' && tag !== 'BUTTON') run('equip')
+        run('confirm')
+      } else if (mode === 'arsenal' && tag !== 'BUTTON') run('confirm')
       else if (tag !== 'BUTTON' && mode === 'home') run('start')
       else if (tag !== 'BUTTON' && mode === 'pause') run('resume')
       else if (tag !== 'BUTTON' && mode === 'lost') run('retry')
@@ -274,16 +318,16 @@ window.addEventListener(
       const i = buttons.findIndex((b) => b === document.activeElement)
       const delta =
         (e.code === 'ArrowUp' || e.code === 'ArrowLeft' ? -1 : 1) *
-        (mode === 'arsenal' && ['ArrowDown', 'ArrowUp'].includes(e.code) ? 3 : 1)
+        (mode === 'arsenal' && buttons.length > 3 && ['ArrowDown', 'ArrowUp'].includes(e.code) ? 3 : 1)
       e.preventDefault()
       const j =
         mode === 'arsenal' && i < 0
-          ? mod(menu.choice + delta, buttons.length)
+          ? mod(buttons.findIndex((b) => b.ariaPressed === 'true') + delta, buttons.length)
           : i < 0
             ? 0
             : mod(i + delta, buttons.length)
       buttons[j].focus()
-      if (mode === 'arsenal') menu.select(j)
+      if (mode === 'arsenal') menu.select(Number(buttons[j].dataset.index))
     }
   },
   true,
@@ -305,11 +349,15 @@ canvas.addEventListener('webglcontextrestored', () => requestAnimationFrame(resi
 function render(elapsed: number) {
   if (!game || !view) return
   const g = game
+  // Cap combat catch-up without making a slow GPU stretch a break.
+  if (elapsed > 0.124 && g.onBreak) g.countDown(elapsed - 0.124)
   accumulator += Math.min(0.124, elapsed)
   while (accumulator >= dt) {
     g.tick(dt, controls.poll(g, dt))
     accumulator -= dt
   }
+  ready.hidden = !g.onBreak
+  if (g.onBreak) ready.textContent = 'Perk · ' + Math.ceil(g.breakLeft) + 's'
   const events = g.events.splice(0)
   for (const e of events) sound.event(e, g)
   view.draw(g, Math.min(elapsed, 0.13), events)
@@ -324,13 +372,27 @@ function render(elapsed: number) {
   )
   if (g.phase === 'lost' || g.phase === 'won' || g.phase === 'draft') show(g.phase)
 }
+document.addEventListener('visibilitychange', () => {
+  last = performance.now()
+})
 let lastMenu = 0
 function loop(now: number) {
   controller.update(now, mode)
   const delta = Math.max(0, (now - last) * 0.001)
   last = now
+  // The countdown continues through perk selection and trading. Pause and
+  // hidden tabs freeze the clock. No other part of combat runs behind a menu.
   if (mode === 'play') render(delta)
-  else if (!game && prefs.motion && now - lastMenu > 32) {
+  else if (
+    game?.breakLeft &&
+    (mode === 'draft' || (mode === 'arsenal' && (previous === 'play' || previous === 'draft')))
+  ) {
+    if (!document.hidden && game.countDown(delta)) show('play')
+    else {
+      const clock = menu.root.querySelector('.wave-clock')
+      if (clock) clock.textContent = 'Next wave · ' + Math.ceil(game.breakLeft) + 's'
+    }
+  } else if (!game && prefs.motion && now - lastMenu > 32) {
     menu.animate(now * 0.001)
     lastMenu = now
   }

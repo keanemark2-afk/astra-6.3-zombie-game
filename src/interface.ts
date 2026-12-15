@@ -1,5 +1,8 @@
+import { prices, resale, SUPPLIES, Shop, startingCredits } from './shop'
+import { VAULT } from './west'
+import { routeMap } from './routeMap'
 import { ARENAS } from './arena'
-import { GUNS, KEYS, DIFFICULTY, SHIFT_LENGTH, PERKS, type Options } from './content'
+import { GUNS, KEYS, STARTER, type GunID, DIFFICULTY, SHIFT_LENGTH, PERKS, type Options } from './content'
 import { clock, pad } from './hud'
 import type { Game } from './game'
 import { icon, swipe, titleArt } from './identity'
@@ -140,9 +143,11 @@ function help(touch: boolean, controller: boolean) {
         ['Fire', 'RT'],
         ['Aim / zoom', 'LT'],
         ['Sprint', 'Hold B / L3'],
-        ['Dash & dodge', 'A'],
+        ['Dash / jump / climb / use', 'A'],
         ['Reload', 'X'],
-        ['Arsenal', 'D-pad ↑ / ↓'],
+        ['Shop / inventory', 'D-pad ↑ / ↓'],
+        ['Sell at shop', 'X'],
+        ['Next wave', 'R3'],
         ['Cycle weapons', 'LB / RB'],
         ['Last weapon', 'Y'],
         ['Confirm / back', 'A / B'],
@@ -155,9 +160,10 @@ function help(touch: boolean, controller: boolean) {
           ['Fire', 'Hold crosshair'],
           ['Aim', 'Focus button'],
           ['Reload', 'Circular arrow'],
-          ['Dash', 'Chevrons'],
+          ['Dash / jump / climb / use', 'Chevrons'],
           ['Next weapon', 'Swap arrows'],
-          ['Arsenal', 'Ammo icon'],
+          ['Shop / inventory', 'Ammo icon'],
+          ['Next wave', 'Next wave button'],
         ]
       : [
           ['Move', 'W A S D'],
@@ -165,10 +171,14 @@ function help(touch: boolean, controller: boolean) {
           ['Fire', 'Left click'],
           ['Aim / zoom', 'Right click'],
           ['Sprint', 'Shift'],
-          ['Dash & dodge', 'Space'],
+          ['Dash / roof jump', 'Space'],
+          ['Search / relay / climb', 'E'],
           ['Reload', 'R'],
-          ['Arsenal', 'Tab'],
-          ['Select weapon', '1–9 0 − ='],
+          ['Inventory', 'Tab / B'],
+          ['At the shop', 'E'],
+          ['Sell at shop', 'X'],
+          ['Next wave', 'N'],
+          ['Select weapon', '1–9 0 − = V'],
           ['Cycle weapons', 'Wheel'],
           ['Last weapon', 'Q'],
           ['Pause', 'Esc / P'],
@@ -192,7 +202,7 @@ function help(touch: boolean, controller: boolean) {
       )
       .join('') +
     '</div></div>' +
-    '<p class="helper">Aim for glowing eyes. Dash through a crowd to escape. Walk over green kits for health or gold crates for ammo. Pick a perk after each wave. High Ace always has spare ammo.</p>' +
+    `<p class="helper">Start with Service and ${startingCredits} CR. Head south past the shops. Search each tower, power its B1 breaker and send a roof signal. Jump on cyan pads. The west vault pays ${VAULT.credits} CR for ${VAULT.seconds}s. After 15s the next wave starts with perk 1.</p>` +
     '<footer>' +
     close +
     '<p class="caption">' +
@@ -204,66 +214,139 @@ function help(touch: boolean, controller: boolean) {
     '</p></footer></section>'
   )
 }
-function arsenal(p: Options, game: Game | undefined, images: Map<number, string>) {
+const shelves: GunID[] = [
+  'pump',
+  'eagle',
+  'magnum',
+  'riot',
+  'twin',
+  'whiteout',
+  'drum',
+  'ember',
+  'storm',
+  'flare',
+  'rattler',
+  'trident',
+  'comet',
+  'ace',
+  'buzz',
+  'leech',
+  'echo',
+  'rocket',
+  'swarm',
+  'nova',
+  'needle',
+  'gale',
+  'arc',
+  'frost',
+  'razor',
+  'void',
+  'prism',
+  'service',
+]
+const rack = shelves.map((id) => GUNS.findIndex((g) => g.id === id))
+function arsenal(shop: Shop, game: Game | undefined, images: Map<number, string>) {
+  const store = game?.atShop
+  // The catalog is a preview. During play, inventory is strictly what the player carries.
+  const order = store
+    ? [...SUPPLIES.map((_, i) => GUNS.length + i), ...rack]
+    : [STARTER, ...GUNS.map((_, i) => i).filter((i) => i !== STARTER && (!game || shop.owns(i)))]
+  const cards = order
+    .map((i) => {
+      const g = GUNS[i],
+        item = SUPPLIES[i - GUNS.length]
+      const name = g?.name ?? item.name
+      const owned = shop.owns(i)
+      const label = item
+        ? game?.needsSupply(i - GUNS.length)
+          ? item.price + ' CR'
+          : 'Full'
+        : (game?.slot ?? STARTER) === i
+          ? game
+            ? 'Equipped'
+            : 'Starter'
+          : owned
+            ? 'Owned'
+            : prices[g.id] + ' CR'
+      const artwork = item
+        ? `<div class="supply" style="color:${item.color}">${icon(item.icon)}</div>`
+        : `<img alt="" src="${images.get(i)}">`
+      return `<button class="weapon" data-action="gun" data-index="${i}" aria-label="${name}" aria-description="${label}, ${g?.tags.join(', ') ?? 'Supply'}">
+      ${KEYS[i] ? rect(KEYS[i]) : ''}<span class="badge ${owned ? 'owned' : ''}">${label}</span>
+      ${artwork}<strong>${name}</strong><small>${g?.type ?? 'Supplies'}</small></button>`
+    })
+    .join('')
+  const gallery = `<div class="gallery">${cards}</div>`
+  const inventory = game && !store ? `<div class="carried">${gallery}${routeMap(game)}</div>` : gallery
+  const help = store
+    ? 'Guns last this shift. Sell them here for half price, rounded down.'
+    : game
+      ? 'Carried this shift. Visit the gold shop marker to buy or sell.'
+      : `Each new shift starts with the Service pistol and ${startingCredits} CR. Buy gear at the shop behind you.`
   return (
     shade +
-    '<section class="panel">' +
-    header('Arsenal') +
-    '<div class="catalog panelscroll"><div class="gallery">' +
-    GUNS.map((g, i) => {
-      const chosen = (game ? game.slot : p.gun) === i
-      return (
-        '<button class="weapon" data-action="gun" data-index="' +
-        i +
-        '" aria-label="' +
-        g.name +
-        '" aria-description="' +
-        g.tags.join(', ') +
-        '">' +
-        rect(KEYS[i]) +
-        (chosen ? '<span class="owned">' + icon('check') + '</span>' : '') +
-        '<img alt="" src="' +
-        images.get(i) +
-        '"><strong>' +
-        g.name +
-        '</strong><small>' +
-        g.type +
-        '</small></button>'
-      )
-    }).join('') +
-    '</div><aside id="detail"></aside></div>' +
-    '<footer>' +
-    close +
-    '<p class="caption">' +
-    (game ? 'Your shift is paused.' : 'All 12 weapons are available in every run.') +
-    '</p></footer></section>'
+    `<section class="panel"><header><h2>${store ? 'Gun shop' : game ? 'Inventory' : 'Catalog'}</h2>
+    ${game?.breakLeft ? '<span class="wave-clock"></span>' : ''}<div class="wallet">${shop.credits} CR</div>${small('back', 'Back', 'cross', 'close')}</header>
+    <div class="catalog panelscroll">${inventory}<aside id="detail"></aside></div>
+    <footer>${close}<p class="caption">${help}</p></footer></section>`
   )
 }
-function detail(i: number, images: Map<number, string>, game?: Game) {
+function detail(shop: Shop, i: number, images: Map<number, string>, game?: Game) {
+  const disabled = (label: string) => `<button class="shortfall" data-action="equip" disabled>${label}</button>`
+  function buy(price: number, label: string) {
+    if (!game?.atShop) return disabled('Visit the gun shop')
+    if (shop.credits < price) return disabled('Need ' + (price - shop.credits) + ' more CR')
+    return key('equip', label + ' · ' + price + ' CR', 'check', 'primary buy')
+  }
+  const supply = i - GUNS.length,
+    item = SUPPLIES[supply]
+  if (item && game) {
+    const p = game.player
+    return `<div class="preview">${icon(item.icon)}</div><div class="eyebrow">Supplies / ${item.price} CR</div>
+      <div><h3>${item.name}</h3><p>${item.description}</p></div>
+      <dl><div><dt>Health</dt><dd>${p.hp} / ${p.max}</dd></div><div><dt>Armor</dt><dd>${p.armor} / 50</dd></div></dl>
+      ${game.needsSupply(supply) ? buy(item.price, 'Buy & use') : disabled('Already full')}`
+  }
   const g = GUNS[i],
     ammo = game?.weapons[i],
     rounds = ammo?.rounds ?? g.capacity
+  const price = prices[g.id]
+  const owned = shop.owns(i)
+  const action = !game
+    ? key('audition', 'Play sound', 'sound', 'primary')
+    : owned
+      ? key('equip', game.slot === i ? 'Return to game' : 'Equip weapon', 'check', 'primary')
+      : buy(price, 'Buy & equip')
+  const sell =
+    owned && game?.atShop && i !== STARTER
+      ? `<button class="sell" data-action="sell"><kbd>X</kbd>Sell · +${resale(g.id)} CR</button>`
+      : ''
   return (
     '<div class="preview"><img alt="" src="' +
     images.get(i) +
     '"></div><div class="eyebrow">' +
     g.type +
+    (owned ? (game ? ' / Owned' : ' / Starter') : ' / ' + price + ' CR') +
     '</div>' +
     '<div><h3>' +
     g.name +
     '</h3><p>' +
     g.description +
     '</p></div>' +
-    '<dl><div><dt>' +
-    (game ? 'Loaded' : 'Capacity') +
+    '<dl><div><dt>Damage</dt><dd>' +
+    (g.pellets ? g.pellets + '×' : g.id === 'swarm' ? '3×' : '') +
+    Math.round(g.damage * (game?.power ?? 1)) +
+    '</dd></div><div><dt>' +
+    (game && owned ? 'Loaded' : 'Capacity') +
     '</dt><dd>' +
     rounds +
     '</dd></div><div><dt>Reserve</dt><dd>' +
     (g.stock === Infinity ? '∞' : (ammo?.stock ?? g.stock)) +
-    '</dd></div><div><dt>Reload</dt><dd>' +
+    (g.pump ? '</dd></div><div><dt>Per shell</dt><dd>' : '</dd></div><div><dt>Reload</dt><dd>') +
     (g.reload / (1 + (game?.count('reload') ?? 0) * 0.3)).toFixed(1) +
     's</dd></div></dl>' +
-    key('equip', game ? 'Equip weapon' : 'Set as starter', 'check', 'primary')
+    action +
+    sell
   )
 }
 function loadout(g: Game) {
@@ -288,7 +371,7 @@ function status(mode: Mode, g: Game, best: number, record: boolean) {
       shade +
       '<section class="panel centred"><div class="eyebrow">Wave ' +
       pad(g.wave) +
-      ' complete</div><h2>Pick a perk</h2>' +
+      ' complete &nbsp; / &nbsp; <span class="wave-clock"></span></div><h2>Pick a perk</h2>' +
       '<div class="perks">' +
       g.choices
         .map(
@@ -299,6 +382,7 @@ function status(mode: Mode, g: Game, best: number, record: boolean) {
             icon(t.icon) +
             '<b>' +
             t.name +
+            (i === 0 && g.breakLeft ? ' · Auto' : '') +
             '</b><span>' +
             t.effect +
             '</span>' +
@@ -308,7 +392,9 @@ function status(mode: Mode, g: Game, best: number, record: boolean) {
         .join('') +
       '</div>' +
       loadout(g) +
-      '<p class="caption">You get 20 HP and fresh ammo. Your choice lasts for the rest of this run.</p></section>'
+      '<nav class="intermission"><p class="caption">+10 HP and ammo</p>' +
+      key('break', 'Back to break', 'back') +
+      '</nav></section>'
     )
   }
   const line = won
@@ -334,6 +420,7 @@ function status(mode: Mode, g: Game, best: number, record: boolean) {
     stat('Headshots', g.headshots) +
     stat('Top streak', g.bestChain) +
     stat('Time', clock(g.time)) +
+    stat('Earned', '+' + g.earned + ' CR') +
     '</div>' +
     (pause
       ? loadout(g)
@@ -343,12 +430,12 @@ function status(mode: Mode, g: Game, best: number, record: boolean) {
     '<nav class="stack">' +
     (pause
       ? key('resume', 'Resume', 'play', 'primary') +
-        key('arsenal', 'Arsenal', 'arsenal') +
+        key('arsenal', 'Inventory', 'arsenal') +
         key('help', 'How to play', 'guide') +
         key('settings', 'Settings', 'settings')
       : won
         ? key('endless', 'Go endless', 'play', 'primary') + key('retry', 'New shift', 'reload')
-        : key('retry', 'Try again', 'reload', 'primary') + key('arsenal', 'Arsenal', 'arsenal')) +
+        : key('retry', 'Try again', 'reload', 'primary') + key('arsenal', 'Catalog', 'arsenal')) +
     key('home', 'Main menu', 'home') +
     '</nav></section>'
   )
@@ -368,18 +455,19 @@ export class Menu {
   private images = new Map<number, string>()
   private run?: Game
   choice = 0
+  private starter = new Shop()
   constructor() {
     document.documentElement.style.setProperty('--swipe', 'url(' + swipe() + ')')
     this.pad.innerHTML =
       '<div class="stick"><div class="track"><span></span></div></div>' +
       [
         ['fire', 'Fire', 'aim'],
-        ['jump', 'Dash', 'dash'],
+        ['jump', 'Dash, jump, climb or search', 'dash'],
         ['zoom', 'Aim', 'zoom'],
         ['reload', 'Reload', 'reload'],
         ['switch', 'Next weapon', 'swap'],
         ['pause', 'Pause', 'pause'],
-        ['arsenal', 'Arsenal', 'arsenal'],
+        ['arsenal', 'Shop or inventory', 'arsenal'],
       ]
         .map(
           ([id, label, art]) =>
@@ -394,6 +482,10 @@ export class Menu {
             '</button>',
         )
         .join('')
+    this.pad.insertAdjacentHTML(
+      'beforeend',
+      '<button hidden class="ready" data-input="ready">Next wave</button>',
+    )
     this.resize()
   }
   resize() {
@@ -440,12 +532,17 @@ export class Menu {
           : '')
   }
   select(i: number) {
-    if (!GUNS[i] || !find('#detail')) return
+    const item = GUNS[i] ?? SUPPLIES[i - GUNS.length]
+    if (!item || !find('#detail')) return
     this.choice = i
-    document.querySelectorAll('.weapon').forEach((btn, j) => btn.setAttribute('aria-pressed', String(i === j)))
+    document.querySelectorAll<HTMLElement>('.weapon').forEach((btn) => {
+      const active = Number(btn.dataset.index) === i
+      btn.setAttribute('aria-pressed', String(active))
+      if (active) btn.scrollIntoView({ block: 'nearest' })
+    })
     const info = find('#detail')
-    info.style.setProperty('--accent', GUNS[i].color)
-    info.innerHTML = detail(i, this.images, this.run)
+    info.style.setProperty('--accent', item.color)
+    info.innerHTML = detail(this.run?.shop ?? this.starter, i, this.images, this.run)
   }
   show(
     mode: Mode,
@@ -473,7 +570,7 @@ export class Menu {
         '<nav>' +
         key('start', 'Start game', 'play', 'primary') +
         '<button data-action="map" class="map"></button>' +
-        key('arsenal', 'Arsenal', 'arsenal') +
+        key('arsenal', 'Catalog', 'arsenal') +
         key('help', 'How to play', 'guide') +
         key('settings', 'Settings', 'settings') +
         '</nav></main>' +
@@ -481,10 +578,12 @@ export class Menu {
         icon('trophy') +
         ' Best score <b>' +
         pad(best, 6) +
-        '</b></div>'
+        '</b><span class="cash">Start with ' +
+        startingCredits +
+        ' CR</span></div>'
     } else if (mode === 'arsenal' && icons) {
       this.images = icons
-      html = arsenal(prefs, game, icons)
+      html = arsenal(game?.shop ?? this.starter, game, icons)
     } else if (mode === 'help') html = help(touch, controller)
     else if (mode === 'settings') html = settings(prefs, !!game)
     else if (mode === 'error')
@@ -502,7 +601,7 @@ export class Menu {
         (mode === 'home' ? '' : '<kbd>B</kbd> Back') +
         '</div>'
     this.root.innerHTML = html
-    if (mode === 'arsenal') this.select(game?.slot ?? prefs.gun)
+    if (mode === 'arsenal') this.select(game?.atShop ? rack[0] : (game?.slot ?? STARTER))
     if (mode === 'home') {
       this.tools(prefs)
       this.setArena(prefs)

@@ -30,9 +30,9 @@ export async function stability(page) {
   assert.deepEqual(
     await page.evaluate(() => {
       const { prefs: p, best } = window.inspectGame()
-      return [p.fov, p.sensitivity, p.music, p.quality, p.gun, p.location, p.difficulty, best]
+      return [p.fov, p.sensitivity, p.music, p.quality, p.location, p.difficulty, best]
     }),
-    [96, 0.15, 0, 1, 0, 0, 1, 0],
+    [96, 0.15, 0, 1, 0, 1, 0],
   )
   await act('settings')
   await act('defaults')
@@ -58,7 +58,7 @@ export async function stability(page) {
   assert.deepEqual(frames[5], frames[3])
   console.log('Stable GPU resource counts on repeated map changes', JSON.stringify(frames))
   await page.mouse.wheel(0, 135)
-  await page.waitForFunction(() => window.inspectGame().game.slot === 1)
+  await page.waitForFunction(() => window.inspectGame().game.slot === 12)
   await page.keyboard.press('p')
   for (const q of [0, 2, 1]) {
     await act('settings')

@@ -437,12 +437,60 @@ kbd {
   font-size: clamp(10px, 1.47vh, 15px);
   z-index: 1;
 }
-.weapon .owned {
+.wallet,
+.cash {
+  margin-left: auto;
+  padding-left: 1em;
+  color: var(--amber);
+  font-weight: 900;
+  white-space: nowrap;
+}
+.wallet {
+  font-size: clamp(21px, 4.2vh, 46px);
+  margin-right: 1em;
+}
+.weapon .badge {
   position: absolute;
-  right: 5%;
+  right: 4%;
   top: 6%;
+  color: var(--amber);
+  background: #07151ddd;
+  font: 500 clamp(9px, 1.54vh, 16px)/1 var(--mono);
+  padding: 0.28em 0.48em;
+  z-index: 1;
+}
+.weapon .owned {
   color: var(--teal);
-  font-size: 1.1em;
+}
+.panel .buy,
+.shortfall {
+  font-size: clamp(15px, min(2.7vh, 2.2vw), 30px);
+  padding: 0 0.5em;
+}
+#detail .shortfall {
+  background: #eab05612;
+  color: var(--amber);
+  border: 1px solid #eab05655;
+  min-height: clamp(34px, 6.64vh, 80px);
+}
+#detail .sell {
+  gap: 0.6em;
+  min-height: max(32px, 4.8vh);
+  font-size: clamp(14px, 2.35vh, 24px);
+  color: var(--amber);
+  background: #eab0560a;
+  border: 1px solid #eab05655;
+}
+#detail .sell:hover {
+  background: #eab05624;
+}
+#detail .sell kbd {
+  font-size: 0.68em;
+}
+#detail:has(.sell) .preview,
+#detail:has(.sell) .preview img {
+  height: 13vh;
+  min-height: 0;
 }
 .weapon small {
   font: 500 clamp(9px, 1.28vh, 13px)/1.1 var(--mono);
@@ -1429,5 +1477,213 @@ footer button {
   .status .loadout {
     max-width: 67vw;
     font-size: 2.38vh;
+  }
+}
+
+/* Keep labels above the artwork even on narrow shop cards. */
+@media (orientation: portrait) {
+  [data-mode='arsenal'] .panel h2 {
+    font-size: min(10vw, 6vh);
+    white-space: nowrap;
+  }
+  .wallet {
+    font-size: min(6.2vw, 3.7vh);
+    padding-left: 0.4em;
+    margin-right: 0.55em;
+  }
+  .weapon .badge {
+    font-size: min(2.45vw, 1.5vh);
+    padding: 0.21em 0.31em;
+  }
+  .weapon > img {
+    margin-top: 1.64vh;
+    height: 4.55vh;
+  }
+  .stats dl:last-child {
+    display: none;
+  }
+}
+@media (max-height: 545px) and (orientation: landscape) {
+  .weapon .badge {
+    font-size: 2.25vh;
+  }
+  .weapon > img {
+    margin-top: 1.7vh;
+    height: 6.88vh;
+  }
+}
+.intermission {
+  display: flex;
+  gap: min(3vw, 2em);
+  align-items: center;
+}
+.intermission button {
+  color: var(--amber);
+  white-space: nowrap;
+  font-size: clamp(14px, 2.3vh, 24px);
+  padding: 0.52em 0.77em;
+  border: 1px solid #ffbb5e77;
+  background: #ffbb5e0a;
+}
+@media (max-width: 500px) {
+  .intermission .caption {
+    font-size: min(2.9vw, 1.6vh);
+  }
+}
+.gallery {
+  max-height: 64dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #ffbd6b55 #ffffff08;
+  scrollbar-width: thin;
+  padding: 4px 9px 4px 4px;
+  grid-auto-rows: max-content;
+  touch-action: pan-y;
+}
+.gallery .weapon {
+  touch-action: pan-y;
+}
+.carried {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2vh;
+  min-width: 0;
+}
+.carried .gallery {
+  max-height: 28dvh;
+}
+.route-map {
+  display: flex;
+  align-items: center;
+  gap: 4%;
+  padding: 1.4vh 2%;
+  margin: 0 9px 0 4px;
+  background: linear-gradient(105deg, #10232c44, #29424a30);
+  border: 1px solid #88b6bb42;
+}
+.route-map svg {
+  width: 61%;
+  height: 30vh;
+  background-image:
+    linear-gradient(#90d2d80c 1px, transparent 1px), linear-gradient(90deg, #90d2d80c 1px, transparent 1px);
+  background-size: 1.6vh 1.6vh;
+}
+.route-map figcaption {
+  display: grid;
+  gap: 0.9vh;
+  font-size: clamp(14px, 2.24vh, 24px);
+  text-transform: uppercase;
+}
+.route-map b {
+  font-size: 1.25em;
+  font-style: italic;
+}
+.route-map span {
+  font: 500 clamp(10px, 1.45vh, 16px)/1.5 var(--mono);
+  color: #d6dbd6;
+  text-transform: none;
+}
+.route-map em {
+  color: var(--red);
+}
+.route-map strong {
+  color: var(--amber);
+}
+.route-map strong + strong {
+  color: #74ffb9;
+}
+.route-map .cache-count {
+  color: #91eaff;
+}
+@media (orientation: portrait) {
+  .carried .gallery {
+    max-height: 16dvh;
+  }
+  .route-map svg {
+    height: 17dvh;
+    width: 54%;
+  }
+  .route-map figcaption {
+    gap: 0.4vh;
+    font-size: min(3.7vw, 2.2vh);
+  }
+}
+.supply {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: calc(9.5 * var(--u));
+  background: radial-gradient(ellipse, #82b6dc18, transparent 70%);
+}
+.supply svg,
+.preview svg {
+  width: auto;
+  height: 58%;
+  max-width: 75%;
+  color: inherit;
+}
+.preview svg {
+  color: var(--accent);
+  height: 11vh;
+}
+#touch button.ready {
+  bottom: 4%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 3px;
+  font-size: 16px;
+  color: #102235;
+  background: #55f4db;
+  width: 114px;
+  height: 36px;
+}
+#touch .ready[hidden] {
+  display: none;
+}
+@media (orientation: portrait) {
+  .gallery {
+    max-height: 39dvh;
+  }
+  .supply {
+    margin-top: 1.64vh;
+    height: 4.55vh;
+  }
+  .weapon strong {
+    font-size: min(4vw, 2.2vh);
+  }
+  #touch button.ready {
+    bottom: 12%;
+  }
+}
+@media (max-height: 545px) and (orientation: landscape) {
+  .supply {
+    margin-top: 1.7vh;
+    height: 6.88vh;
+  }
+  .gallery {
+    max-height: 66dvh;
+  }
+}
+
+.wave-clock {
+  font:
+    800 clamp(15px, 1.55vw, 24px) 'Barlow Condensed',
+    sans-serif;
+  color: #ffca69;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  white-space: nowrap;
+}
+header .wave-clock {
+  margin-left: auto;
+}
+@media (max-width: 560px) {
+  header .wave-clock {
+    position: absolute;
+    top: 0.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 13px;
   }
 }

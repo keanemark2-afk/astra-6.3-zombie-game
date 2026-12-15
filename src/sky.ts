@@ -1,5 +1,7 @@
+import { SOUTH, streetName } from './district'
 import * as T from 'three'
 import { X, Z, type Layout } from './arena'
+import { WEST } from './west'
 import { paint } from './geometry'
 import { rng, TAU } from './math'
 
@@ -107,16 +109,16 @@ export function sky(scene: T.Scene, cinema = false) {
 }
 
 // A single seeded road atlas stores weathered markings, contact shadows and cracks.
-function parkingLot({ props }: Layout) {
+function parkingLot({ props, multi }: Layout) {
   const r = rng(41994),
-    w = 2048,
-    h = 2048
+    w = 2816,
+    h = 2816
   const map = paint(w, h, (c) => {
     c.fillStyle = '#363946'
     c.fillRect(0, 0, w, h)
     c.save()
-    c.scale(w / (2 * X), h / (2 * Z))
-    c.translate(X, Z)
+    c.scale(w / (X - WEST.edge), h / (SOUTH + Z))
+    c.translate(-WEST.edge, Z)
     c.lineWidth = 0.09
     function line(x1: number, z1: number, x2: number, z2: number, col: string, thick = 0.09) {
       c.beginPath()
@@ -166,9 +168,37 @@ function parkingLot({ props }: Layout) {
     for (let x = -23; x < 23; x += 2.4) line(x, -19, x, -17.55, '#292e3a', 0.021)
     for (const x of [-21.6, 21.55])
       for (let z = -19; z < 19; z += 2.2) line(x - 1.56, z, x + 1.56, z, '#292e3a', 0.021)
-    for (let i = 0; i < 95; i++) {
-      let x = (r() * 2 - 1) * X,
-        z = (r() * 2 - 1) * Z,
+    // Loading bays and a striped path toward the west entrance.
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 6; i++) {
+        const x = WEST.edge + 1.5 + i * 3.1
+        line(x, side * 12, x, side * 17.6, '#d2bb85')
+      }
+      line(WEST.edge, side * 17.6, -23, side * 17.6, '#d2bb85')
+      line(-38, side * 9.3, -25, side * 9.3, '#d3973e', 0.14)
+    }
+    for (let i = 0; i < 5; i++) {
+      const x = -24.8 + i * 0.85
+      for (const side of [-1, 1]) line(x, 0, x + 0.69, side * 1.56, '#a7ead4', 0.27)
+    }
+    for (const z of [20, 26.5, 43, 45.9]) line(WEST.edge, z, X, z, '#b38451', 0.09)
+    for (let x = WEST.edge; x < X - 1; x += 3.4) line(x, 23.15, x + 1.6, 23.15, '#e8bd67', 0.15)
+    for (const x of [-33, -17, -7.2, 8, 16]) {
+      for (let j = 0; j < 6; j++) line(x - 1.2, 20.5 + j * 1.02, x + 1.2, 20.5 + j * 1.02, '#a4a998', 0.38)
+      for (let i = 0; i < 3; i++)
+        for (const k of [-1, 1]) line(x + 1.12 * k, 17.7 + i * 0.69, x, 18.19 + i * 0.69, '#8de4ff', 0.24)
+    }
+    c.save()
+    c.translate(-17, 27.83)
+    c.rotate(Math.PI)
+    c.textAlign = 'center'
+    c.font = '900 1.24px "Barlow Condensed",sans-serif'
+    c.fillStyle = '#eed298'
+    c.fillText(streetName(!multi).toUpperCase(), 0, 0, 9)
+    c.restore()
+    for (let i = 0; i < 190; i++) {
+      let x = WEST.edge + r() * (X - WEST.edge),
+        z = r() * (SOUTH + Z) - Z,
         a = r() * TAU
       for (let k = 0; k < 18; k++) {
         a += r() * 1.75 - 0.82
@@ -282,6 +312,9 @@ export class Ground {
           '#include <opaque_fragment>',
           `
         vec2 p=world.xz;
+        // Basement stair openings. The corresponding walkable slabs are in heights.ts.
+        float u=mod(p.x+41.,16.)-8.;
+        if(abs(world.z-59.)<7. && abs(u)<6.5) discard;
         vec2 uv=mirrorCoord.xy/mirrorCoord.w*.5+.5;
         vec3 bits=texture2D(grain,p*.15).rgb;
         float puddles=texture2D(grain,p*.00093).g*.52+texture2D(grain,p*.0034).g*.29+texture2D(grain,p*.0125).r*.19;
@@ -293,14 +326,16 @@ export class Ground {
         vec3 ref=texture2D(reflectMap,clamp(uv+bend,.002,.998)).rgb;
         float gloss=mix(.09,.44,wet)*(.48+.82*bits.r);
         gloss*=1.-smoothstep(.15,.84,normalize(vViewPosition).y);
-        float curb=smoothstep(0.,.15,min(21.6-abs(world.x),world.z+17.55));
+        float curb=smoothstep(0.,.15,min(21.6-world.x,world.z+17.55));
         outgoingLight*=1.18-wet*.34;
         outgoingLight+=ref*gloss*reflectPower*curb;
         outgoingLight+=vec3(.12,.033,.003)*lane*wet*bits.b*.28;
         #include <opaque_fragment>`,
         )
     }
-    this.surface = new T.Mesh(new T.PlaneGeometry(2 * X, 2 * Z), material)
+    this.surface = new T.Mesh(new T.PlaneGeometry(X - WEST.edge, SOUTH + Z), material)
+    this.surface.position.z = (SOUTH - Z) / 2
+    this.surface.position.x = (X + WEST.edge) / 2
     this.surface.rotation.x = -Math.PI * 0.5
     this.surface.receiveShadow = true
     scene.add(this.surface)

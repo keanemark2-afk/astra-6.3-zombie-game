@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
 // Record the real render and audio mix, with a small input driver that takes
-// the place of a player. Both takes start at wave 1 with a normal loadout.
+// the place of a player. Equip a test loadout for the weapon showcase.
 export async function preview(page) {
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.waitForFunction(() => !!window.inspectGame)
@@ -10,14 +10,14 @@ export async function preview(page) {
   for (const cinema of [false, true]) {
     if (cinema) {
       await page.locator('[data-action=map]').click()
-      await page.locator('[data-action=arsenal]').click()
-      await page.locator('.weapon').nth(8).click()
-      await page.locator('[data-action=equip]').click()
     }
     await page.locator('[data-action=start]').click()
     await page.waitForFunction(() => window.inspectGame().game.time > 0.04)
     const stats = await page.evaluate(async (cinema) => {
       const { view, game: g, sound, hud, controls } = window.inspectGame()
+      g.shop.credits = 2500
+      for (const i of [0, 2, 7, 8, 10, 11]) g.shop.buy(i)
+      g.equip(cinema ? 8 : 0)
       const input = controls.poll.bind(controls)
       const draw = hud.draw.bind(hud)
       const composite = document.createElement('canvas')

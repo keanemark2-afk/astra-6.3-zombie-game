@@ -9,7 +9,7 @@ const styles = [
 ]
 function run(arena: Layout, difficulty: number, setting: (typeof styles)[number], seed: number) {
   const r = rng(seed * 6973),
-    g = new Game(difficulty, 0, seed, arena),
+    g = new Game(difficulty, undefined, seed, arena),
     p = g.player
   const dt = 1 / 60
   let focused: Zombie | undefined,
@@ -22,6 +22,7 @@ function run(arena: Layout, difficulty: number, setting: (typeof styles)[number]
   let sidestep = 1,
     turn = 0
   for (let i = 0; i < dt ** -1 * 350 && g.phase !== 'won' && g.phase !== 'lost'; i++) {
+    if (g.onBreak) g.finishBreak()
     if (g.phase === 'draft') {
       let idx = g.choices.findIndex((c) => ['heart', 'vitality', 'power', 'haste'].includes(c.id))
       g.choose(Math.max(idx, 0))
@@ -70,9 +71,6 @@ function run(arena: Layout, difficulty: number, setting: (typeof styles)[number]
       cmd.strafe = 0.55
       g.look(dt * 0.81, 0)
     }
-    if (!g.ammo.rounds && g.slot !== 0 && g.slot !== 1 && g.weapons[0].rounds > 0) g.equip(0)
-    if (!g.ammo.rounds && g.slot === 0 && g.weapons[6].rounds > 0) g.equip(6)
-    if (!g.ammo.stock && !g.ammo.rounds) g.equip(1)
     cmd.reload = !focused && g.ammo.rounds < g.gun.capacity * 0.5
     const hp = p.hp
     g.tick(dt, cmd)

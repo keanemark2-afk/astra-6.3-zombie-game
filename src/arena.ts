@@ -1,3 +1,19 @@
+import {
+  deckAt,
+  ladder,
+  skyline,
+  towers,
+  towerAt,
+  towerFloor,
+  tunnelZ,
+  type Skyline,
+  type Tower,
+} from './heights'
+import { STORE } from './shop'
+import { district, SOUTH } from './district'
+import { caseSites, westTable } from './loot'
+import { WEST, venuePlan } from './west'
+import { floorAt, lodges, nearestFloor, storey, world, type RoomDoor } from './motel'
 import { clamp, type Pt, type Vec } from './math'
 
 export type Prop =
@@ -37,11 +53,126 @@ function buildLayout(name: string, theme: 'motel' | 'cinema', populate: (place: 
     if (turn % 2) [w, d] = [d, w]
     props.push({ x, z, w, d, h, type, x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: z + d / 2, turn })
   }
-  place('wall', 0, -Z - 1, X * 2 + 4, 2, 12)
-  place('wall', 0, Z + 1, X * 2 + 4, 2, 12)
-  place('wall', -X - 1, 0, 2, Z * 2, 12)
-  place('wall', X + 1, 0, 2, Z * 2, 12)
+  const multi = theme === 'motel'
+  if (!multi) place('wall', 0, -Z - 1, X * 2, 2, 12)
+  place('wall', (WEST.entry + WEST.edge) / 2, -Z - 1, WEST.entry - WEST.edge, 2, 12)
+  place('wall', (X + WEST.edge) / 2, SOUTH + 1, X - WEST.edge + 4, 2, 12)
+  place('wall', WEST.edge - 1, (SOUTH - Z) / 2, 2, SOUTH + Z, 12)
+  place('wall', X + 1, multi ? (Z + SOUTH) / 2 : (SOUTH - Z) / 2, 2, multi ? SOUTH - Z : SOUTH + Z, 12)
   populate(place)
+  const venue = venuePlan(!multi)
+  for (const b of [...venue.walls, ...venue.furnishings]) place('wall', b.x, b.z, b.w, b.d, b.h)
+  const buildings = district(!multi)
+  const blocks = towers(!multi),
+    sky = skyline(buildings, blocks, !multi)
+  const sites = caseSites(buildings, !multi, blocks)
+  for (const b of buildings)
+    for (const item of [...b.walls, ...b.counters, ...b.shelves])
+      place('wall', item.x, item.z, item.w, item.d, item.h)
+  place('wall', westTable.x, westTable.z, westTable.w, westTable.d, westTable.y)
+  for (const x of [-25, -9, 7]) place('planter', x, 47.6, 2.3, 2.3, 0.68)
+  place('car', -15, 69, 2.12, 4.65, 1.34, 1)
+  place('cab', 4, 69.25, 2.12, 4.65, 1.34, 1)
+  // The projector tower and the back of the counter now face a playable street.
+  if (!multi) place('wall', 0, 21.73, 10.31, 5, 6.68)
+  place('wall', 0, STORE.back - 0.09, STORE.halfWidth * 2, 0.18, 3.16)
+  place('van', -28.5, 22.75, 2.15, 5.25, 2.5, 1)
+  place('cab', -11.8, 24.35, 2.1, 4.72, 1.45, 3)
+  place('wagon', 12.75, 22.2, 2.14, 4.98, 1.53, 1)
+  place('bin', -24.8, 42.3, 2.35, 1.4, 1.38)
+  place('boxes', 6.7, 43.35, 2.2, 1.58, 2.56)
+  for (const x of [-21, 18.8]) {
+    place('planter', x, 22, 2.5, 2.5, 0.67)
+    place('palm', x, 22, 0.42, 0.42, 9)
+  }
+  if (multi) {
+    place('wagon', -28.6, -13.2, 2.14, 4.98, 1.53, 1)
+    place('boxes', -36.2, -13.9, 2.2, 1.58, 2.56)
+    place('cab', -34.5, 13.1, 2.1, 4.72, 1.45, 3)
+    place('planter', -26.5, 14.4, 2.5, 2.5, 0.67)
+    place('palm', -26.5, 14.4, 0.42, 0.42, 9)
+  } else {
+    place('van', -34.6, -13.45, 2.15, 5.34, 2.53, 1)
+    place('crate', -27.5, -14, 1.36, 1.36, 1.36)
+    place('car', -29.3, 13.3, 2.12, 4.65, 1.34, 3)
+    place('boxes', -36.4, 13.1, 2.2, 1.58, 2.56)
+  }
+  const { halfWidth, front, counter, back } = STORE
+  for (const side of [-1, 1])
+    place('wall', side * (halfWidth - 0.1), (front + back) / 2, 0.2, back - front, 3.4)
+  place('wall', 0, (counter + back) / 2, halfWidth * 2, back - counter, 1.05)
+  const solids = props.map((b) => ({
+    x1: b.x1,
+    x2: b.x2,
+    z1: b.z1,
+    z2: b.z2,
+    bottom: 0,
+    top: b.h,
+    surface: false,
+  }))
+  solids.push({
+    x1: -halfWidth,
+    x2: halfWidth,
+    z1: front - 0.4,
+    z2: back,
+    bottom: 3.15,
+    top: 3.45,
+    surface: true,
+  })
+  solids.push({
+    x1: WEST.x - WEST.halfWidth - 0.6,
+    x2: WEST.x + WEST.halfWidth + 0.6,
+    z1: -WEST.halfDepth - 0.6,
+    z2: WEST.halfDepth + 0.6,
+    bottom: WEST.roof - 0.24,
+    top: WEST.roof + 0.35,
+    surface: true,
+  })
+  for (const { x, z, w, d, h } of buildings)
+    solids.push({
+      x1: x - w - 0.4,
+      x2: x + w + 0.4,
+      z1: z - d - 0.4,
+      z2: z + d + 0.4,
+      bottom: h - 0.22,
+      top: h + 0.3,
+      surface: true,
+    })
+  if (multi) {
+    for (const { w, blocks } of lodges)
+      for (const b of blocks) {
+        const p = world(w, b.u, b.v)
+        const dx = (w.east ? b.length : b.width) / 2,
+          dz = (w.east ? b.width : b.length) / 2
+        solids.push({
+          x1: p.x - dx,
+          x2: p.x + dx,
+          z1: p.z - dz,
+          z2: p.z + dz,
+          bottom: b.bottom,
+          top: b.top,
+          surface: b.surface,
+        })
+      }
+    // The gas station canopy is above the courtyard paths.
+    solids.push({ x1: 12.9, x2: 20.7, z1: 4.45, z2: 16.15, bottom: 4.2, top: 4.87, surface: true })
+  }
+  for (const building of blocks)
+    for (const { x, z, w, d, bottom, top, surface } of building.pieces)
+      solids.push({ x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: z + d / 2, bottom, top, surface })
+  for (const b of buildings) {
+    const x = b.x + 0.33 * b.w,
+      z = b.z + 2.25
+    solids.push({
+      x1: x - 1.62,
+      x2: x + 1.62,
+      z1: z - 1.21,
+      z2: z + 1.21,
+      bottom: b.h + 0.3,
+      top: b.h + 1.09,
+      surface: false,
+    })
+  }
   const doors: Pt[] = [
     { x: -2, z: -18.25 },
     { x: 2.9, z: -18.25 },
@@ -51,22 +182,119 @@ function buildLayout(name: string, theme: 'motel' | 'cinema', populate: (place: 
     { x: -22, z: 2.5 },
     { x: -22, z: 15.5 },
     { x: -11, z: 18.25 },
-    { x: 0, z: 18.25 },
+    { x: 4.3, z: 18.25 },
     { x: 12, z: 18.25 },
     { x: 22.2, z: 10.1 },
     { x: 22.2, z: -0.6 },
     { x: 22.2, z: -10.4 },
     { x: 19, z: -18.25 },
+    { x: -26, z: -18.1 },
+    { x: -40, z: -10.5 },
+    { x: -40, z: 10.5 },
+    { x: -29, z: 18.1 },
+    { x: -40, z: 24 },
+    { x: -40, z: 42.5 },
+    { x: -31, z: 46 },
+    { x: -16, z: 46 },
+    { x: 2, z: 46 },
+    { x: 18, z: 46 },
+    { x: 22, z: 39 },
+    { x: 22, z: 24 },
+    { x: -9, z: 32 },
+    { x: 7, z: 30 },
   ]
+  for (const x of [-40, -25, -9, 7, 22]) doors.push({ x, z: 71 }, { x, z: 50 })
+  const collision = (panels: RoomDoor[]) => collisions(multi, [...solids, ...panels], blocks, sky)
+  return { name, theme, props, doors, multi, buildings, blocks, sky, sites, collision, ...collision([]) }
+}
+interface Solid {
+  x1: number
+  x2: number
+  z1: number
+  z2: number
+  bottom: number
+  top: number
+  surface: boolean
+}
+function collisions(multi: boolean, solids: Solid[], blocks: Tower[], sky: Skyline) {
+  // Layer -1 is shared by the four cellars and the utility passage.
+  function surfaceAt(p: Pt, level: number) {
+    if (p.z >= 52 && p.z <= 66) {
+      const tower = towerAt(blocks, p)
+      if (tower) return towerFloor(tower, p, level)
+      if (level === -1 && Math.abs(p.z - tunnelZ) <= 1.25 && p.x > -33 && p.x < 15) return -storey
+    }
+    if (level < 0 || level > 2) return NaN
+    if (level === 1) {
+      const b = sky.decks.find((b) => Math.abs(p.x - b.x) <= b.w && Math.abs(p.z - b.z) <= b.d)
+      if (b) return b.y
+    }
+    return multi ? floorAt(p, level) : level === 0 ? 0 : NaN
+  }
+  function floorNear(p: Pt, y: number) {
+    if (p.z < 51 || p.z > 67) {
+      if (y !== 0 && deckAt(sky, p)) return y
+      return multi ? nearestFloor(p, y) : 0
+    }
+    if (y === 0 && !towerAt(blocks, p)) return 0
+    let best = NaN,
+      gap = Infinity
+    for (let level = -1; level <= 3; level++) {
+      const h = surfaceAt(p, level)
+      if (Math.abs(h - y) < gap) {
+        best = h
+        gap = Math.abs(h - y)
+      }
+    }
+    return best
+  }
+
+  const walls = solids.filter((b) => !b.surface)
+  // The new blocks are far from the original arena. Keep their geometry out of
+  // the inner collision loop until a character or ray enters their district.
+  const north = walls.filter((b) => b.z1 < 51),
+    south = walls.filter((b) => b.z2 > 49)
+  const northSolids = solids.filter((b) => b.z1 < 51)
+  const nearby = (p: Pt) => (p.z < 50 ? north : south)
   function free(p: Pt, r: number) {
-    if (Math.abs(p.x) > X - r || Math.abs(p.z) > Z - r) return false
-    return !props.some((b) => (p.x - clamp(p.x, b.x1, b.x2)) ** 2 + (p.z - clamp(p.z, b.z1, b.z2)) ** 2 < r * r)
+    const y = p.y ?? 0
+    if (
+      floorNear(p, y) !== y ||
+      (!multi && (p.x < WEST.edge + r || p.x > X - r || p.z < -Z + r || p.z > SOUTH - r))
+    )
+      return false
+    return !nearby(p).some(
+      (b) =>
+        p.x >= b.x1 - r &&
+        p.x <= b.x2 + r &&
+        p.z >= b.z1 - r &&
+        p.z <= b.z2 + r &&
+        y + 0.45 < b.top &&
+        y + 1.85 > b.bottom &&
+        (p.x - clamp(p.x, b.x1, b.x2)) ** 2 + (p.z - clamp(p.z, b.z1, b.z2)) ** 2 < r * r,
+    )
   }
   function slide(p: Pt, dx: number, dz: number, r: number) {
-    p.x = clamp(p.x + dx, -X + r, X - r)
-    p.z = clamp(p.z + dz, -Z + r, Z - r)
-    for (const b of props) {
-      if (p.x < b.x1 - r || p.x > b.x2 + r || p.z < b.z1 - r || p.z > b.z2 + r) continue
+    // Fast dashes and stacked impulses must never skip over a thin door or wall.
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / Math.max(0.05, r * 0.9)))
+    for (let i = 0; i < steps; i++) slideStep(p, dx / steps, dz / steps, r)
+  }
+  function slideStep(p: Pt, dx: number, dz: number, r: number) {
+    const y = p.y ?? 0,
+      oldX = p.x,
+      oldZ = p.z
+    p.x += dx
+    p.z += dz
+    for (const b of nearby(p)) {
+      if (
+        p.x < b.x1 - r ||
+        p.x > b.x2 + r ||
+        p.z < b.z1 - r ||
+        p.z > b.z2 + r ||
+        y + 0.45 >= b.top ||
+        y + 1.85 <= b.bottom
+      )
+        continue
       const x = p.x - clamp(p.x, b.x1, b.x2),
         z = p.z - clamp(p.z, b.z1, b.z2)
       const sq = x * x + z * z
@@ -76,28 +304,51 @@ function buildLayout(name: string, theme: 'motel' | 'cinema', populate: (place: 
         p.z += z * n
       }
     }
+    if (multi || p.z >= 51 || y !== 0) {
+      const height = floorNear(p, y)
+      if (Math.abs(height - y) <= 0.45) p.y = height
+      else {
+        p.x = oldX
+        p.z = oldZ
+      }
+    }
   }
   // The same slab test supplies impact distance, ricochet normal and ground impacts.
-  function trace(o: Vec, d: Vec, max: number, pad = 0, floor = true) {
+  function trace(o: Vec, d: Vec, max: number, pad = 0, floor = true, walking = false) {
     let t = max,
       axis = -1
-    if (floor && d.y < 0 && (pad - o.y) / d.y < t) {
-      t = Math.max(0, (pad - o.y) / d.y)
-      axis = 1
+    if (floor && d.y < 0 && o.y >= 0) {
+      const ground = Math.max(0, (pad - o.y) / d.y)
+      if (ground < t && !towerAt(blocks, { x: o.x + d.x * ground, z: o.z + d.z * ground })) {
+        t = ground
+        axis = 1
+      }
     }
     const ix = 1 / (d.x || 1e-10),
       iy = 1 / (d.y || 1e-10),
       iz = 1 / (d.z || 1e-10)
-    for (const b of props) {
+    const local = Math.max(o.z, o.z + d.z * t) + pad < 51
+    for (const b of walking ? (local ? north : walls) : local ? northSolids : solids) {
+      if (
+        (d.x >= 0
+          ? b.x2 + pad < o.x || b.x1 - pad > o.x + d.x * t
+          : b.x1 - pad > o.x || b.x2 + pad < o.x + d.x * t) ||
+        (d.z >= 0
+          ? b.z2 + pad < o.z || b.z1 - pad > o.z + d.z * t
+          : b.z1 - pad > o.z || b.z2 + pad < o.z + d.z * t)
+      )
+        continue
+      const lo = b.bottom - (walking ? 0 : pad),
+        hi = b.top + (walking ? 0 : pad)
       const x = ((ix > 0 ? b.x1 - pad : b.x2 + pad) - o.x) * ix
       const z = ((iz > 0 ? b.z1 - pad : b.z2 + pad) - o.z) * iz
-      const y = ((iy > 0 ? -1 : b.h + pad) - o.y) * iy
+      const y = ((iy > 0 ? lo : hi) - o.y) * iy
       const near = Math.max(x, z, y)
       if (near > t) continue
       const far = Math.min(
         ((ix > 0 ? b.x2 + pad : b.x1 - pad) - o.x) * ix,
         ((iz > 0 ? b.z2 + pad : b.z1 - pad) - o.z) * iz,
-        ((iy > 0 ? b.h + pad : -1) - o.y) * iy,
+        ((iy > 0 ? hi : lo) - o.y) * iy,
       )
       if (far >= Math.max(near, 0)) {
         t = Math.max(near, 0)
@@ -106,11 +357,29 @@ function buildLayout(name: string, theme: 'motel' | 'cinema', populate: (place: 
     }
     return { t, axis }
   }
-  function clear(a: Pt, b: Pt, r: number, y = 0.45) {
-    return trace({ x: a.x, y, z: a.z }, { x: b.x - a.x, y: 0, z: b.z - a.z }, 1, r, false).axis === -1
+  function visible(a: Vec, b: Vec) {
+    return trace(a, { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }, 1, 0, false).axis === -1
   }
-
-  return { name, theme, props, doors, free, slide, trace, clear }
+  function clear(a: Pt, b: Pt, r: number, y = 0.5) {
+    const dy = (b.y ?? 0) - (a.y ?? 0)
+    // Path shortcuts stay on a single surface. Sight lines may cross storeys.
+    if (r && Math.abs(dy) > 0.01) return false
+    if (
+      trace({ x: a.x, y: (a.y ?? 0) + y, z: a.z }, { x: b.x - a.x, y: dy, z: b.z - a.z }, 1, r, false, !!r)
+        .axis !== -1
+    )
+      return false
+    // Straight shortcuts must not walk across an open stairwell or between roofs.
+    if (r && (Math.max(a.z, b.z) > 51 || (a.y ?? 0) > 0)) {
+      const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.42)
+      for (let i = 1; i < steps; i++) {
+        const p = { x: a.x + ((b.x - a.x) * i) / steps, z: a.z + ((b.z - a.z) * i) / steps, y: a.y ?? 0 }
+        if (floorNear(p, p.y) !== p.y) return false
+      }
+    }
+    return true
+  }
+  return { free, slide, trace, clear, visible, surfaceAt }
 }
 function motel(place: Placer) {
   // Sightlines meet under the sign. A clear perimeter keeps a route open around each island.
@@ -135,9 +404,9 @@ function motel(place: Placer) {
   place('pump', 16.8, 7.2, 1.05, 1.3, 2)
   place('pump', 16.8, 13.1, 1.05, 1.3, 2)
   place('cooler', -21.96, -15.75, 1.3, 1, 2.23, 1)
-  place('cooler', 22.12, -3.7, 1.3, 1, 2.23, 3)
+  place('cooler', 19.5, -4.8, 1.3, 1, 2.23, 3)
   place('cab', 6.8, 14.4, 2.06, 4.68, 1.4, 3)
-  place('block', -2.2, -14.1, 3.62, 0.76, 0.93)
+  place('block', -3.6, -14.1, 3.62, 0.76, 0.93)
 }
 
 function driveIn(place: Placer) {
@@ -173,39 +442,92 @@ export const MOTEL = buildLayout('Sunset Motel', 'motel', motel)
 export const CINEMA = buildLayout('Midnight Drive-In', 'cinema', driveIn)
 export const ARENAS = [MOTEL, CINEMA]
 export type Layout = typeof MOTEL
-const W = X * 4,
-  H = Z * 4
+// Sample walkable surfaces every half metre. Connect adjacent columns only
+// where their heights meet, so a chase can cross landings but never a ceiling.
+const W = (31 - WEST.edge) * 2,
+  H = (SOUTH + 27) * 2,
+  plane = W * H
 const grid = (p: Pt) =>
-  clamp(Math.floor((p.x + X) * 2), 0, W - 1) + clamp(Math.floor((p.z + Z) * 2), 0, H - 1) * W
-const center = (i: number) => ({ x: (i % W) * 0.5 - X + 0.25, z: Math.floor(i / W) * 0.5 - Z + 0.25 })
-const steps = [1, -1, W, -W]
+  clamp(Math.floor((p.x - WEST.edge) * 2), 0, W - 1) + clamp(Math.floor((p.z + 27) * 2), 0, H - 1) * W
+const offsets = [1, -1, W, -W]
+function graph(arena: Layout, radius: number) {
+  const layers = 5
+  const size = plane * layers,
+    nodes: (Vec | undefined)[] = new Array(size)
+  const edges = new Int32Array(size * 5).fill(-1)
+  for (let cell = 0; cell < plane; cell++) {
+    const x = (cell % W) * 0.5 + WEST.edge + 0.25,
+      z = Math.floor(cell / W) * 0.5 - 27 + 0.25
+    for (let level = 0; level < layers; level++) {
+      const y = arena.surfaceAt({ x, z }, level - 1)
+      if (Number.isFinite(y) && arena.free({ x, y, z }, radius)) nodes[cell + level * plane] = { x, y, z }
+    }
+  }
+  nodes.forEach((node, i) => {
+    if (!node) return
+    for (let j = 0; j < 4; j++)
+      for (let level = 0; level < layers; level++) {
+        const next = (i % plane) + offsets[j] + level * plane,
+          neighbor = nodes[next]
+        if (neighbor && Math.abs(neighbor.y - node.y) < 0.45 && Math.abs(neighbor.x - node.x) < 1)
+          edges[5 * i + j] = next
+      }
+  })
+  // A fifth edge is a climb. Walkers follow it as a timed animation.
+  const climbs = new Map<number, ReturnType<typeof ladder>>()
+  for (const deck of arena.sky.decks) {
+    const ground = grid(deck.base) + plane,
+      upper = grid(deck.landing) + plane * 2
+    if (!nodes[ground] || !nodes[upper]) throw Error('Unreachable ladder at ' + deck.name)
+    edges[ground * 5 + 4] = upper
+    edges[upper * 5 + 4] = ground
+    climbs.set(ground, ladder(deck, true))
+    climbs.set(upper, ladder(deck, false))
+  }
+  return { nodes, edges, climbs }
+}
+const graphs = new Map<Layout, Map<number, ReturnType<typeof graph>>>()
 export class Flow {
   private goal = -1
-  private walk = new Uint8Array(W * H)
-  private queue = new Uint16Array(W * H)
-  private field = new Int16Array(W * H)
+  private nodes: (Vec | undefined)[]
+  private climbs: ReturnType<typeof graph>['climbs']
+  private edges: Int32Array
+  private queue: Uint32Array
+  private field: Int16Array
   constructor(
     private radius = 0.42,
     private arena: Layout = MOTEL,
   ) {
-    for (let i = 0; i < W * H; i++) this.walk[i] = Number(arena.free(center(i), radius))
+    if (!graphs.has(arena)) graphs.set(arena, new Map())
+    const cache = graphs.get(arena)!
+    if (!cache.has(radius)) cache.set(radius, graph(arena, radius))
+    const { nodes, edges, climbs } = cache.get(radius)!
+    this.climbs = climbs
+    this.nodes = nodes
+    this.edges = edges
+    this.queue = new Uint32Array(nodes.length)
+    this.field = new Int16Array(nodes.length)
   }
   private closest(p: Pt) {
-    const start = grid(p)
-    if (this.walk[start]) return start
+    const start = grid(p),
+      y = p.y ?? 0
     let best = Infinity,
       n = -1
-    for (let dz = -3; dz <= 3; dz++)
-      for (let dx = -3; dx <= 3; dx++) {
-        const i = start + dx + dz * W
-        if (!this.walk[i]) continue
-        const c = center(i),
-          d = (c.x - p.x) ** 2 + (c.z - p.z) ** 2
-        if (d < best) {
-          best = d
-          n = i
+    for (let base = start; base < this.nodes.length; base += plane) {
+      const center = this.nodes[base]
+      if (center && Math.abs(center.y - y) < 0.45) return base
+      for (let dz = -3; dz <= 3; dz++)
+        for (let dx = -3; dx <= 3; dx++) {
+          const i = base + dx + dz * W,
+            c = this.nodes[i]
+          if (!c || Math.abs(c.y - y) > 1) continue
+          const d = (c.x - p.x) ** 2 + (c.z - p.z) ** 2 + (c.y - y) ** 2
+          if (d < best) {
+            best = d
+            n = i
+          }
         }
-      }
+    }
     return n
   }
   update(p: Pt) {
@@ -218,23 +540,35 @@ export class Flow {
     this.queue[end++] = last
     for (let i = 0; i < end; i++) {
       const at = this.queue[i]
-      for (const step of steps) {
-        const j = at + step
-        if (this.walk[j] && this.field[j] < 0) {
+      for (let k = at * 5; k < at * 5 + 5; k++) {
+        const j = this.edges[k]
+        if (j >= 0 && this.field[j] < 0) {
           this.field[j] = this.field[at] + 1
           this.queue[end++] = j
         }
       }
     }
   }
-  target(a: Pt, b: Pt): Pt {
+  target(a: Pt, b: Pt): Pt & { climb?: ReturnType<typeof ladder> } {
     if (this.arena.clear(a, b, this.radius - 0.04)) return b
     let i = this.closest(a)
     if (i < 0 || this.field[i] < 0) return b
-    let aim = center(i)
+    let aim = this.nodes[i]!
     for (let k = 0; k < 8 && this.field[i] > 0; k++) {
-      const j: number = steps.map((n) => n + i).find((n) => this.field[n] === this.field[i] - 1) ?? i
-      const c = center(j)
+      const climb = this.climbs.get(i)
+      if (climb && this.field[this.edges[i * 5 + 4]] === this.field[i] - 1) {
+        if (k === 0) return { ...aim, climb }
+        break
+      }
+      let j = i
+      for (let e = i * 5; e < i * 5 + 4; e++) {
+        const next = this.edges[e]
+        if (next >= 0 && this.field[next] === this.field[i] - 1) {
+          j = next
+          break
+        }
+      }
+      const c = this.nodes[j]!
       if (k > 0 && !this.arena.clear(a, c, this.radius - 0.08)) break
       aim = c
       i = j

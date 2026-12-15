@@ -91,7 +91,7 @@ export class View {
     }
   }
   draw(g: Game, dt: number, events: GameEvent[]) {
-    if (this.env?.arena !== g.arena) this.prepare(g.arena)
+    if (this.env?.arena !== g.layout) this.prepare(g.layout)
     const env = this.env!,
       p = g.player,
       cam = this.cam,
@@ -123,7 +123,7 @@ export class View {
     for (const e of events) this.fx.event(e, start, g, this.prefs.gore)
     this.crowd.update(g.enemies, t, g.wave, g.waveTime, g.arena.theme === 'cinema')
     this.fx.update(g, dt, this.prefs.gore, start)
-    env.update(cam, t, g.wave, g.waveTime)
+    env.update(cam, t, g.wave, g.waveTime, g.panels, g.vaultActive, g.caches, g.relays)
     renderer.shadowMap.enabled = this.quality !== 0
     renderer.shadowMap.needsUpdate = true
     env.ground.reflect(renderer, this.scene, cam, this.quality)

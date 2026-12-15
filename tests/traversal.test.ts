@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Flow, ARENAS } from '../src/arena'
+import { Flow, ARENAS, Z, X } from '../src/arena'
+import { SOUTH } from '../src/district'
 import { rng, dist } from '../src/math'
+import { WEST } from '../src/west'
 
 for (const arena of ARENAS)
   for (const [body, margin] of [
@@ -15,13 +17,19 @@ for (const arena of ARENAS)
       const rand = rng(10183)
       let count = 0
       const stuck = []
-      for (let n = 0; n < 85; n++) {
-        const b = { x: rand() * 45.32 - 22.66, z: rand() * 37.32 - 18.66 }
+      for (let n = 0; n < 180; n++) {
+        const x = n < 85 ? rand() * 45.32 - 22.66 : WEST.edge + 0.34 + rand() * (WEST.entry - WEST.edge - 0.34)
+        const b =
+          n >= 130
+            ? { x: WEST.edge + 0.34 + rand() * (X - WEST.edge - 0.68), z: Z + rand() * (SOUTH - Z - 0.34) }
+            : { x, z: rand() * 37.32 - 18.66 }
         if (!free(b, 0.341)) continue
         flow.update(b)
         for (const d of doors) {
           const a = { ...d }
-          for (let j = 0; j < 1000 && dist(a, b) > 1.12; j++) {
+          // A trip between the new back lane and the far side of the motel can exceed 100 m.
+          const steps = d.z > Z || b.z > Z ? 2300 : d.x < WEST.entry || b.x < WEST.entry ? 1350 : 1000
+          for (let j = 0; j < steps && dist(a, b) > 1.12; j++) {
             const target = flow.target(a, b),
               v = 0.077 / (dist(a, target) || 1)
             slide(a, (target.x - a.x) * v, (target.z - a.z) * v, body)
@@ -30,7 +38,7 @@ for (const arena of ARENAS)
           count++
         }
       }
-      assert.ok(count > 800)
+      assert.ok(count > 1600)
       assert.equal(stuck.length, 0, JSON.stringify([stuck.length, count, stuck.slice(0, 3)]))
     })
   }

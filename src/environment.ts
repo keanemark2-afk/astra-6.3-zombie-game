@@ -1,3 +1,12 @@
+import { buildTowers } from './towers'
+import { SOUTH } from './district'
+import { buildStreet } from './street'
+import type { Cache } from './loot'
+import { storefront } from './storefront'
+import { westVenue } from './venue'
+import { WEST, VAULT } from './west'
+import { buildLodges } from './lodge'
+import type { RoomDoor } from './motel'
 import * as T from 'three'
 import { MOTEL, type Layout, type Obstacle } from './arena'
 import { driveIn, ticketBooth } from './cinema'
@@ -14,7 +23,7 @@ import {
   type XYZ,
   type Color,
 } from './geometry'
-import { rng, TAU } from './math'
+import { dist, rng, TAU } from './math'
 import { Ground, sky } from './sky'
 import { daylight, tint } from './lighting'
 
@@ -357,90 +366,11 @@ function prop(parent: T.Group, s: Shapes, t: Shapes, b: Obstacle, r: () => numbe
   }
 }
 
-function lodge(parent: T.Object3D, count: number, r: () => number) {
-  const s = new Shapes(),
-    t = new Shapes(),
-    width = 5.35 * count
-  s.box(0, 3.1, -2.48, width, 6.21, 4.92, 0xc69475)
-  s.box(0, 1.04, -0.07, width, 2.12, 0.168, 0x276866)
-  s.box(0, 3.08, -0.89, width + 0.16, 0.257, 4.82, 0x3d5357)
-  s.box(0, 6.18, -1.13, width + 0.68, 0.236, 5.78, 0xbb4932)
-  s.box(0, 6.33, -1.16, width + 0.75, 0.124, 5.88, 0x421e25)
-  for (const y of [3.07, 6.17]) {
-    s.box(0, y, 1.69, width + 0.452, 0.267, 0.24, 0x16404c)
-    t.box(0, y + 0.067, 1.822, width + 0.53, 0.064, 0.039, y > 5 ? 0xff5426 : 0x29c0bb)
-    for (const z of [0.42, 1.43]) s.box(0, y - 0.19, z, width, 0.118, 0.127, 0x254043)
-  }
-  for (const y of [3.41, 4.183]) s.box(0, y, 1.478, width, 0.073, 0.076, 0x6e7170)
-  for (let i = 0; i < width / 0.31; i++)
-    s.box(-width * 0.5 + i * 0.31, 3.697, 1.476, 0.031, 0.914, 0.038, 0x32414a)
-  for (let i = 0; i < count; i++) {
-    const x = (i + 0.5 - count / 2) * 5.35
-    s.box(x - 2.59, 3.09, 1.49, 0.194, 6.24, 0.206, 0x367876)
-    for (const level of [0, 1]) {
-      const y = 3.14 * level,
-        win = x + 0.731,
-        dx = x - 1.566
-      const lit = r() > 0.48,
-        open = r() < 0.27
-      s.box(dx, y + 1.247, 0.032, 1.36, 2.526, 0.128, 0x27232c)
-      s.box(dx, y + 1.201, 0.1, 1.183, 2.402, 0.058, open ? 0x0e1220 : level ? 0x127674 : 0x983327)
-      if (open) {
-        s.box(dx - 0.435, y + 1.207, 0.18, 0.236, 2.4, 0.207, 0x702827, 0, 0.64)
-        t.box(dx + 0.46, y + 1.21, 0.146, 0.018, 2.37, 0.027, 0xf98a3b)
-      } else {
-        for (let j = 0; j < 4; j++) s.box(dx, y + 0.366 + j * 0.48, 0.133, 1.031, 0.024, 0.011, black)
-        s.box(dx + 0.466, y + 1.066, 0.173, 0.091, 0.201, 0.06, 0xe3ad66)
-      }
-      s.box(win, y + 1.547, 0.03, 2.81, 1.808, 0.194, 0x3c282d)
-      const color = lit ? (r() < 0.4 ? 0xe5783f : 0xab5f44) : 0x193446
-      t.box(win, y + 1.547, 0.135, 2.612, 1.61, 0.036, color)
-      for (let j = 0; j < 15; j++) {
-        const u = r()
-        const c = lit ? shade(0xc37046, 0.54 + u * 1.58) : shade(0x293747, 0.3 + u * 0.52)
-        if (j < 4 || j > 10 || !open) t.box(win + (j - 7) * 0.167, y + 1.543, 0.16, 0.159, 1.53, 0.016, c)
-      }
-      for (const yy of [1, 1.55, 2.06]) s.box(win, y + yy, 0.187, 2.68, 0.033, 0.023, black)
-      s.box(win, y + 1.521, 0.19, 0.048, 1.64, 0.032, black)
-      s.box(win, y + 0.681, 0.177, 2.86, 0.102, 0.291, 0xb09578)
-      if (r() < 0.32) {
-        for (let k = 0; k < 3; k++)
-          s.box(
-            win,
-            y + 1.104 + k * 0.404,
-            0.24,
-            2.82,
-            0.165,
-            0.073,
-            shade(0x623e33, 0.64 + r()),
-            0,
-            0,
-            (r() - 0.5) * 0.54,
-          )
-      }
-      if (r() < 0.64) {
-        s.box(x + 1.22, y + 0.38, 0.32, 1.33, 0.586, 0.646, 0x928775)
-        for (let j = 0; j < 6; j++) s.box(x + 1.14, y + 0.198 + 0.069 * j, 0.656, 1.05, 0.043, 0.034, 0x28333c)
-      }
-      s.box(dx, y + 2.688, 0.376, 1.61, 0.165, 0.309, 0x102e37)
-      t.box(dx, y + 2.655, 0.535, 1.47, 0.074, 0.065, 0xa3ffff)
-      glow(parent, [dx, y + 2.651, 0.712], 0x16fff5, 2.7, 0.35, 1.13)
-      s.box(dx + 0.79, y + 1.96, 0.142, 0.238, 0.32, 0.211, 0x303c39)
-      t.box(dx + 0.79, y + 1.96, 0.254, 0.145, 0.174, 0.063, 0xffbe72)
-    }
-    if (i % 3 === 1) {
-      s.box(x, 6.82, -1.41, 2.056, 0.83, 1.57, 0x58484a)
-      for (let j = 0; j < 6; j++) s.box(x, 6.57 + j * 0.092, -0.61, 1.75, 0.048, 0.062, black)
-    }
-  }
-  s.mesh(parent)
-  t.mesh(parent, neon, false, false)
-}
 function roadside(parent: T.Object3D, r: () => number) {
   const s = new Shapes(),
     t = new Shapes()
-  // A shuttered coffee shop and service lane.
-  s.box(0, 2.28, -2.42, 36, 4.56, 4.84, 0x854c48)
+  // A shuttered garage beyond the service lane.
+  s.box(0, 2.28, -2.42, 38.6, 4.56, 4.84, 0x854c48)
   s.box(0, 0.71, 0.041, 36, 1.42, 0.19, 0x2b555c)
   for (let i = 0; i < 7; i++) {
     const x = (i - 3) * 4.86
@@ -460,7 +390,7 @@ function roadside(parent: T.Object3D, r: () => number) {
   panel(
     parent,
     textMap(
-      'PARADISE  DINER',
+      'SUNSET  GARAGE',
       1024,
       180,
       '#102128',
@@ -489,20 +419,20 @@ function forecourt(scene: T.Scene, r: () => number, cinema: boolean) {
       for (const xx of [14.9, 18.9]) t.box(xx, 4.171, z, 0.238, 0.067, 3.484, 0xb6fdfa)
     }
     for (const x of [-21, -15.6, -10.2, -4.8, 0.6, 6, 11.4, 16.8, 22.2]) {
-      s.box(x, 0.718, 19.394, 5.28, 1.45, 0.72, 0x735c55)
-      s.box(x + 2.63, 2.18, 19.3, 0.17, 4.36, 0.168, 0x413f45)
+      s.box(x, 0.718, SOUTH + 0.394, 5.28, 1.45, 0.72, 0x735c55)
+      s.box(x + 2.63, 2.18, SOUTH + 0.3, 0.17, 4.36, 0.168, 0x413f45)
       for (let j = 0; j < 13; j++)
         s.box(
           x - 2.46 + j * 0.41,
           2.446,
-          19.395,
+          SOUTH + 0.395,
           0.367,
           2.08 + r() * 0.29,
           0.119,
           shade(0x334651, 0.6 + r() * 0.45),
         )
-      for (const yy of [1.86, 3.2, 3.93]) s.box(x, yy, 19.242, 5.4, 0.064, 0.059, 0x272d36)
-      for (let i = 0; i < 2; i++) s.box(x, 1 + i * 0.24, 18.99, 4.69, 0.065, 0.04, 0xd89148)
+      for (const yy of [1.86, 3.2, 3.93]) s.box(x, yy, SOUTH + 0.242, 5.4, 0.064, 0.059, 0x272d36)
+      for (let i = 0; i < 2; i++) s.box(x, 1 + i * 0.24, SOUTH - 0.01, 4.69, 0.065, 0.04, 0xd89148)
     }
   }
   // Silhouettes of the city beyond the perimeter.
@@ -511,6 +441,7 @@ function forecourt(scene: T.Scene, r: () => number, cinema: boolean) {
       rad = 47 + r() * 34
     const x = Math.sin(a) * rad,
       z = Math.cos(a) * rad
+    if (x < 30 && x > WEST.edge - 6 && z > SOUTH * -0.6 && z < SOUTH + 6) continue
     const h = z > 0 ? 6 + r() * 21 : 3 + r() * 6
     const w = 4 + r() * 6,
       d = 5 + r() * 4
@@ -541,7 +472,7 @@ function forecourt(scene: T.Scene, r: () => number, cinema: boolean) {
       }
     }
   }
-  for (const z of [-25.7, 23.51]) {
+  for (const z of [cinema ? -25.7 : -32.7, SOUTH + 4.51]) {
     for (let j = 0; j < 6; j++) {
       const x = -35 + 14 * j
       s.rod([x, 0, z], [x, 10.7, z], 0.135, 0x38232a, 0.076, 8)
@@ -560,11 +491,14 @@ function forecourt(scene: T.Scene, r: () => number, cinema: boolean) {
   for (let j = 0; j < 20; j++) {
     const a = j * 2.4
     const x = Math.cos(a) * 36,
-      z = Math.sin(a) * 31
-    if (z > 0 || Math.abs(x - 2.03) > (cinema ? 15 : 6.2)) palm(s, x, 0, z, 8 + r() * 11, r, 1.52)
+      z = Math.sin(a) * 31 + (Math.sin(a) > 0 ? SOUTH - 17 : 0)
+    if ((x < WEST.entry && Math.abs(z) < 21) || (z > 19 && z < SOUTH + 1 && x > WEST.edge - 2 && x < 26))
+      continue
+    if ((cinema || (x < 29 && z > -28)) && (z > 0 || Math.abs(x - 2.03) > (cinema ? 15 : 6.2)))
+      palm(s, !cinema && x > 20 ? 35 : x, 0, z, 8 + r() * 11, r, 1.52)
   }
   for (const x of cinema ? [-22, -15.3, 15.65, 22.45] : [-21, -14.6, 11.25, 20.2])
-    palm(s, x, 0, -21.63, 11 + r() * 5.6, r, 0.93)
+    palm(s, x, 0, cinema ? -21.63 : -29.8, 11 + r() * 5.6, r, 0.93)
   s.mesh(scene, matte, false, true)
   t.mesh(scene, neon, false, false)
 }
@@ -632,7 +566,11 @@ export class Environment {
   private ambient = new T.HemisphereLight(0xffeef1, 0xcb8a84, 1.12)
   private fill = new T.DirectionalLight(0x8ac7ff, 1.02)
   private fog = new T.FogExp2(0x9b525c, 0.0148)
+  private doors?: ReturnType<typeof buildLodges>
   private cinema?: ReturnType<typeof driveIn>
+  private towers: ReturnType<typeof buildTowers>
+  private street: ReturnType<typeof buildStreet>
+  private venue: ReturnType<typeof westVenue>
   constructor(
     scene: T.Scene,
     readonly arena: Layout = MOTEL,
@@ -649,21 +587,24 @@ export class Environment {
     this.fill.position.set(3, 8, 12)
     scene.add(this.fill)
     this.sun = new T.DirectionalLight(0xffad67, 3.18)
-    this.sun.position.set(8, 14, -23)
+    this.sun.position.set(16, 28, -46)
     this.sun.castShadow = true
     const shadow = this.sun.shadow
-    Object.assign(shadow.camera, { left: -35, right: 35, bottom: -32, top: 32, near: 0.1, far: 84 })
+    Object.assign(shadow.camera, { left: -43, right: 54, bottom: -36, top: 42, near: 0.1, far: 126 })
     shadow.mapSize.set(2048, 2048)
     shadow.bias = -0.00036
     shadow.normalBias = 0.031
     scene.add(this.sun)
     if (cinema) this.cinema = driveIn(scene)
     else {
-      lodge(location(scene, 0, -19.36), 9, rand)
-      lodge(location(scene, 23.38, 0, -pi * 0.5), 8, rand)
-      roadside(location(scene, -23.35, 0, pi * 0.5), rand)
+      this.doors = buildLodges(scene, rand)
+      roadside(location(scene, WEST.edge - 0.35, 0, pi * 0.5), rand)
     }
     forecourt(scene, rand, cinema)
+    this.venue = westVenue(scene, cinema)
+    this.towers = buildTowers(scene, arena)
+    this.street = buildStreet(scene, arena)
+    storefront(scene)
     for (const b of arena.props) {
       if (b.type === 'sign') makeSign(location(scene, b.x, b.z, 0.237))
       else if (b.type !== 'wall' && b.type !== 'column') {
@@ -674,8 +615,8 @@ export class Environment {
       }
     }
     // Scattered paper, bottles and broken timber.
-    for (let i = 0; i < 203; i++) {
-      const x = rand() * 45 - 22.5,
+    for (let i = 0; i < 279; i++) {
+      const x = rand() * 63 - 40.5,
         z = rand() * 37 - 18.5
       const color = [0xb18f71, 0x54565e, 0x331d27, 0x242335][i % 4]
       if (i % 6 === 0) s.rod([x, 0.056, z], [x + 0.161, 0.056, z + 0.11], 0.051, 0x65282a)
@@ -696,17 +637,30 @@ export class Environment {
       lamp(12.1, 3.91, 1.47, 0xff105a, 59, 11)
       lamp(-0.3, 7.4, -15.32, 0x89caff, 141, 22)
       lamp(4.62, 2.32, 10.87, 0xff104c, 63, 14)
-      lamp(-19.78, 4.18, -0.3, 0x32fdff, 83, 17)
+      lamp(-24.41, 4.18, -0.3, 0x32fdff, 83, 17)
       lamp(-7.42, 2.41, 5.4, 0xff135e, 48, 10)
       return
     }
     lamp(-5.4, 4.9, -5.4, 0xff310f, 41, 11)
     lamp(-2, 3.4, -16.7, 0x11fffc, 45, 14)
     lamp(17, 3.25, 9, 0x37dfff, 30, 10)
-    lamp(-19.8, 3.5, 1.7, 0xff4616, 36, 13)
+    lamp(-24.4, 3.5, 1.7, 0xff4616, 54, 15)
     lamp(20.6, 3.73, -6, 0x2effee, 33, 10)
   }
-  update(cam: T.PerspectiveCamera, time: number, wave = 1, waveTime = 0) {
+  update(
+    cam: T.PerspectiveCamera,
+    time: number,
+    wave = 1,
+    waveTime = 0,
+    panels: RoomDoor[] = [],
+    vaultActive = true,
+    caches: Cache[] = [],
+    relays: number[] = [],
+  ) {
+    this.towers(time, cam.position, relays)
+    this.street(time, caches, cam.position)
+    this.doors?.(panels)
+    this.venue(time, vaultActive, dist(cam.position, VAULT))
     const { night, red } = daylight(wave, waveTime, !!this.cinema)
     this.sky(cam, time, night, red)
     if (this.cinema) {

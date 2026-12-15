@@ -7,6 +7,14 @@ import { MOTEL, Flow, ARENAS } from '../src/arena'
 const { free, clear, slide, doors, trace } = MOTEL
 
 const dt = 1 / 90
+function armedGame(slot: number, seed: number, arena = MOTEL) {
+  const g = new Game(1, undefined, seed, arena)
+  g.shop.credits = 20000
+  for (const index of GUNS.keys()) g.shop.buy(index)
+  g.equip(slot)
+  g.swapLeft = 0
+  return g
+}
 function ticks(g: Game, seconds: number, fire = false) {
   for (let i = 0; i < Math.round(seconds / dt); i++) g.tick(dt, { ...idle(), fire })
 }
@@ -17,7 +25,7 @@ function aim(g: Game, z: Zombie) {
   g.player.pitch = Math.atan2(b.y - o.y, dist(o, b))
 }
 function lane(slot: number) {
-  const g = new Game(1, slot, 101)
+  const g = armedGame(slot, 101)
   const z = g.enemies[0]
   z.x = 0
   z.z = 4.5
@@ -54,6 +62,46 @@ test('sidearm remains usable, slots have independent ammo and swapping cancels r
   g.reload()
   ticks(g, 1.2)
   assert.equal(g.ammo.stock, Infinity)
+})
+test('Shotgun patterns, life drain, cryo beam and sonic stun', () => {
+  for (const [slot, count] of [
+    [13, 16],
+    [14, 7],
+    [15, 12],
+    [21, 5],
+  ]) {
+    const { g, z } = lane(slot)
+    g.tick(dt, { ...idle(), fire: true })
+    assert.equal(g.events.filter((e) => e.type === 'ray').length, count)
+    if (slot === 15) assert.ok(z.burn > 2)
+  }
+  const vamp = lane(18)
+  vamp.g.player.hp = 56
+  ticks(vamp.g, 0.05, true)
+  assert.equal(vamp.g.player.hp, 59)
+  const sonic = lane(19)
+  sonic.g.ammo.rounds = 36
+  ticks(sonic.g, 0.05, true)
+  assert.ok(sonic.z.stun > 0)
+  const frost = lane(23)
+  const behind = { ...frost.z, id: 190, z: 2 }
+  frost.g.enemies.push(behind)
+  ticks(frost.g, 0.05, true)
+  assert.ok(frost.z.ice > 0 && behind.ice > 0)
+})
+test('Rockets travel before exploding, a salvo splits, and gravity pulls inward', () => {
+  for (const slot of [16, 17, 22]) {
+    const { g, z } = lane(slot)
+    const side = { ...z, id: 190, x: 2 }
+    g.enemies.push(side)
+    g.tick(dt, { ...idle(), fire: true })
+    assert.equal(z.hp, z.max)
+    assert.equal(g.orbs.length, slot === 17 ? 3 : 1)
+    ticks(g, 0.35)
+    assert.ok(z.hp < z.max && side.hp < side.max)
+    if (slot === 22) assert.ok(side.stun > 0 && side.x < 2)
+    else assert.ok(side.x > 2)
+  }
 })
 test('piercing, chain, burst and elemental effects', () => {
   for (const slot of [5, 7]) {
@@ -106,7 +154,7 @@ test('Trident reserves the final bonus for a complete three-round burst', () => 
 })
 test('solid surfaces block shots, sliding does not tunnel, all spawn points are free', () => {
   for (const d of doors) assert.ok(free(d, 0.53), JSON.stringify(d))
-  const g = new Game(1, 5)
+  const g = armedGame(5, 101)
   const p = g.player,
     z = g.enemies[0]
   Object.assign(p, { x: 5.3, z: -9.1 })
@@ -131,7 +179,8 @@ test('flow reaches players on the far side of obstacles from every entrance', ()
     flow.update(b)
     for (const start of doors) {
       const a = { ...start }
-      for (let i = 0; i < 1100 && dist(a, b) > 0.8; i++) {
+      const maxSteps = start.z > 19 ? 2200 : 1100
+      for (let i = 0; i < maxSteps && dist(a, b) > 0.8; i++) {
         const t = flow.target(a, b)
         const scale = 0.08 / (dist(a, t) || 1)
         slide(a, (t.x - a.x) * scale, (t.z - a.z) * scale, 0.33)
@@ -151,8 +200,9 @@ test('standing still loses, dash has a cooldown', () => {
 })
 for (const arena of ARENAS)
   test(arena.name + '. A run can be cleared through combat, then continued in endless mode', () => {
-    const g = new Game(1, 5, 312, arena)
+    const g = armedGame(5, 312, arena)
     for (let i = 0; i < 90 * 360 && g.phase !== 'won' && g.phase !== 'lost'; i++) {
+      if (g.onBreak) g.finishBreak()
       if (g.phase === 'draft') {
         const perk = g.choices.findIndex((p) => p.id === 'power' || p.id === 'heart' || p.id === 'haste')
         g.choose(Math.max(0, perk))
@@ -177,11 +227,56 @@ for (const arena of ARENAS)
       'stalled on wave ' + g.wave + ' with ' + g.left + ' left and ' + g.player.hp + ' HP',
     )
     assert.equal(g.wave, 6)
-    assert.equal(g.kills, 135)
+    assert.equal(g.kills + g.detonations, 135 + g.summons)
     assert.ok(g.headshots > 45)
     assert.ok(g.score > 1e4)
+    const credits = g.shop.credits
     g.continueRun()
     assert.equal(g.phase, 'draft')
     g.choose(0)
     assert.ok(g.endless && g.wave === 7 && g.left > 0)
+    assert.equal(g.shop.credits, credits)
+    assert.ok(GUNS.every((_, i) => g.shop.owns(i)))
   })
+
+test('Pump shotguns top up one shell at a time and can fire during a top-up', () => {
+  for (const id of ['pump', 'whiteout']) {
+    const { g, z } = lane(GUNS.findIndex((w) => w.id === id))
+    g.ammo.rounds = 0
+    const stock = g.ammo.stock
+    g.reload()
+    ticks(g, g.reloadTime + 0.04)
+    assert.equal(g.ammo.rounds, 1)
+    assert.equal(g.ammo.stock, stock - 1)
+    assert.ok(g.reloadLeft > 0)
+    g.tick(dt, { ...idle(), fire: true })
+    assert.equal(g.reloadLeft, 0)
+    assert.equal(g.ammo.rounds, 0)
+    assert.equal(g.events.filter((e) => e.type === 'ray').length, g.gun.pellets)
+    assert.equal(z.ice > 0, id === 'whiteout')
+    ticks(g, g.gun.interval + 0.01)
+    assert.equal(g.events.filter((e) => e.type === 'sound' && e.name === 'pump').length, 1)
+    g.ammo.stock = 2
+    ticks(g, g.reloadTime * 2 + 0.1)
+    assert.equal(g.ammo.rounds, 2)
+    assert.equal(g.ammo.stock, 0)
+    assert.equal(g.reloadLeft, 0)
+  }
+})
+test('The Desert Eagle pierces exactly one enemy and Magnum doubles its last hit', () => {
+  const { g, z } = lane(GUNS.findIndex((w) => w.id === 'eagle'))
+  const second = { ...z, id: 250, z: 2 },
+    third = { ...z, id: 251, z: 0 }
+  g.enemies.push(second, third)
+  g.tick(dt, { ...idle(), fire: true })
+  assert.ok(z.hp < z.max)
+  assert.ok(Math.abs(second.max - second.hp - (z.max - z.hp) / 2) < 0.001)
+  assert.equal(third.hp, third.max)
+  const damage = (rounds: number) => {
+    const { g, z } = lane(GUNS.findIndex((w) => w.id === 'magnum'))
+    g.ammo.rounds = rounds
+    g.tick(dt, { ...idle(), fire: true })
+    return z.max - z.hp
+  }
+  assert.ok(Math.abs(damage(1) - 2 * damage(2)) < 0.001)
+})

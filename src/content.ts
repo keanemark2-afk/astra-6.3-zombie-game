@@ -1,4 +1,4 @@
-export const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '−', '=']
+export const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '−', '=', 'V']
 export const CODES = [
   'Digit1',
   'Digit2',
@@ -12,8 +12,10 @@ export const CODES = [
   'Digit0',
   'Minus',
   'Equal',
+  'KeyV',
 ]
 export const SHIFT_LENGTH = 6
+export const BREAK_SECONDS = 15
 export const DIFFICULTY = [
   {
     name: 'Sightseer',
@@ -33,13 +35,56 @@ export const DIFFICULTY = [
     note: 'Faster, tougher hordes. 1.5× score.',
   },
 ]
-export type Kind = 'drifter' | 'sprinter' | 'bloater' | 'brute' | 'manager' | 'usher'
-export const isBoss = (kind: Kind) => kind === 'manager' || kind === 'usher'
+export type Kind = keyof typeof INFECTION
+export const isBoss = (kind: Kind) =>
+  kind === 'warden' ||
+  kind === 'conductor' ||
+  kind === 'manager' ||
+  kind === 'usher' ||
+  kind === 'keeper' ||
+  kind === 'headliner'
+export const bossWave = (wave: number) => wave % (SHIFT_LENGTH / 2) === 0 || wave % SHIFT_LENGTH === 5
 export const INFECTION = {
   drifter: { name: 'Drifter', hp: 94, speed: 1.38, size: 1, damage: 12, points: 100, eye: 0xffbb32 },
   sprinter: { name: 'Runner', hp: 68, speed: 3.55, size: 0.94, damage: 9, points: 140, eye: 0xff5019 },
   bloater: { name: 'Spitter', hp: 125, speed: 1.46, size: 1.02, damage: 14, points: 180, eye: 0xbdff24 },
+  leaper: { name: 'Leaper', hp: 108, speed: 2.94, size: 0.98, damage: 22, points: 220, eye: 0x37ffed },
+  siren: { name: 'Siren', hp: 158, speed: 1.87, size: 1.09, damage: 16, points: 260, eye: 0xff36b3 },
   brute: { name: 'Bouncer', hp: 380, speed: 1.28, size: 1.28, damage: 21, points: 300, eye: 0xff4700 },
+  skater: { name: 'Skater', hp: 86, speed: 2.48, size: 0.95, damage: 13, points: 180, eye: 0xffbd18 },
+  medic: { name: 'Medic', hp: 152, speed: 1.71, size: 1.03, damage: 12, points: 270, eye: 0x42ff98 },
+  shell: { name: 'Bulwark', hp: 236, speed: 1.67, size: 1.18, damage: 18, points: 310, eye: 0x65aaff },
+  shade: { name: 'Shade', hp: 104, speed: 2.28, size: 0.96, damage: 14, points: 205, eye: 0xb78aff },
+  cinder: { name: 'Cinder', hp: 102, speed: 2.03, size: 1.05, damage: 26, points: 220, eye: 0xff5a0e },
+  siphon: { name: 'Siphon', hp: 165, speed: 1.96, size: 1, damage: 13, points: 280, eye: 0xff1b70 },
+  warden: { name: 'The Warden', hp: 1390, speed: 1.73, size: 1.46, damage: 24, points: 1700, eye: 0x44e9ff },
+  conductor: {
+    name: 'The Conductor',
+    hp: 1290,
+    speed: 1.98,
+    size: 1.38,
+    damage: 21,
+    points: 1700,
+    eye: 0xffb24a,
+  },
+  keeper: {
+    name: 'The Groundskeeper',
+    hp: 840,
+    speed: 1.81,
+    size: 1.48,
+    damage: 22,
+    points: 1300,
+    eye: 0xffa232,
+  },
+  headliner: {
+    name: 'The Headliner',
+    hp: 765,
+    speed: 2.04,
+    size: 1.41,
+    damage: 20,
+    points: 1300,
+    eye: 0xb075ff,
+  },
   usher: { name: 'The Usher', hp: 2200, speed: 2.15, size: 1.47, damage: 22, points: 2500, eye: 0xff5a23 },
   manager: { name: 'The Manager', hp: 2400, speed: 1.96, size: 1.58, damage: 25, points: 2500, eye: 0xff3717 },
 } as const
@@ -56,6 +101,22 @@ export type GunID =
   | 'flare'
   | 'nova'
   | 'razor'
+  | 'service'
+  | 'twin'
+  | 'drum'
+  | 'ember'
+  | 'rocket'
+  | 'swarm'
+  | 'leech'
+  | 'echo'
+  | 'comet'
+  | 'storm'
+  | 'void'
+  | 'prism'
+  | 'pump'
+  | 'eagle'
+  | 'magnum'
+  | 'whiteout'
 export interface Gun {
   id: GunID
   name: string
@@ -63,10 +124,13 @@ export interface Gun {
   description: string
   color: string
   damage: number
+  pellets?: number
   interval: number
   capacity: number
   stock: number
   reload: number
+  /** Each reload cycle adds one shell and can be interrupted by firing. */
+  pump?: boolean
   spread: number
   recoil: number
   zoom: number
@@ -110,6 +174,7 @@ export const GUNS: Gun[] = [
   },
   {
     id: 'riot',
+    pellets: 10,
     name: 'Roadkill',
     type: 'Scattergun',
     description: 'Ten pellets per blast. Hits shove nearby zombies back.',
@@ -278,7 +343,288 @@ export const GUNS: Gun[] = [
     reach: 68,
     tags: ['Bouncing disc', 'Piercing'],
   },
+  {
+    id: 'service',
+    name: 'Service',
+    type: 'Standard pistol',
+    description: 'Your starting sidearm. Simple, accurate and always backed by unlimited spare ammo.',
+    color: '#d6e2de',
+    damage: 46,
+    interval: 0.265,
+    capacity: 12,
+    stock: Infinity,
+    reload: 1.22,
+    spread: 0.009,
+    recoil: 0.31,
+    zoom: 1.32,
+    reach: 50,
+    tags: ['Sidearm', 'Infinite reserve'],
+  },
+  {
+    id: 'twin',
+    pellets: 16,
+    name: 'Double Down',
+    type: 'Double shotgun',
+    description: 'Two shots before a reload. Each blast sends out sixteen pellets and knocks the pack back.',
+    color: '#ffb15f',
+    damage: 22,
+    interval: 0.23,
+    capacity: 2,
+    stock: 38,
+    reload: 1.19,
+    spread: 0.168,
+    recoil: 1.12,
+    zoom: 1.15,
+    reach: 20,
+    tags: ['16 pellets', 'Knockback'],
+  },
+  {
+    id: 'drum',
+    pellets: 7,
+    name: 'Drumroll',
+    type: 'Auto shotgun',
+    description: 'Hold fire for a rapid stream of tight, seven-pellet blasts.',
+    color: '#ff6767',
+    damage: 16,
+    interval: 0.224,
+    capacity: 16,
+    stock: 80,
+    reload: 2.1,
+    spread: 0.095,
+    recoil: 0.59,
+    zoom: 1.26,
+    reach: 29,
+    tags: ['7 pellets', 'Automatic'],
+  },
+  {
+    id: 'ember',
+    pellets: 12,
+    name: 'Hellhound',
+    type: 'Incendiary shotgun',
+    description: 'Each hot pellet ignites its target. Sweep a crowd to leave them all burning.',
+    color: '#ff8538',
+    damage: 18,
+    interval: 0.57,
+    capacity: 6,
+    stock: 42,
+    reload: 1.67,
+    spread: 0.145,
+    recoil: 0.9,
+    zoom: 1.2,
+    reach: 24,
+    tags: ['12 pellets', 'Burn'],
+  },
+  {
+    id: 'rocket',
+    name: 'Warhead',
+    type: 'Rocket launcher',
+    description: 'A fast rocket detonates on contact. Its six-metre blast knocks back the pack.',
+    color: '#ffba37',
+    damage: 545,
+    interval: 0.9,
+    capacity: 1,
+    stock: 12,
+    reload: 1.48,
+    spread: 0.002,
+    recoil: 1.22,
+    zoom: 1.28,
+    reach: 80,
+    tags: ['Explosive', 'Heavy'],
+  },
+  {
+    id: 'swarm',
+    name: 'Fireworks',
+    type: 'Salvo launcher',
+    description: 'Launch three rockets in a fan. Each impact scatters a smaller crowd.',
+    color: '#ff638d',
+    damage: 159,
+    interval: 0.87,
+    capacity: 4,
+    stock: 20,
+    reload: 2.35,
+    spread: 0.12,
+    recoil: 0.94,
+    zoom: 1.22,
+    reach: 65,
+    tags: ['Triple salvo', 'Explosive'],
+  },
+  {
+    id: 'leech',
+    name: 'Nightbite',
+    type: 'Vampire pistol',
+    description: 'Feast on hits to restore 3 health each time you connect.',
+    color: '#f54977',
+    damage: 61,
+    interval: 0.259,
+    capacity: 14,
+    stock: 70,
+    reload: 1.31,
+    spread: 0.013,
+    recoil: 0.42,
+    zoom: 1.39,
+    reach: 48,
+    tags: ['Life drain', 'Sidearm'],
+  },
+  {
+    id: 'echo',
+    name: 'Afterbeat',
+    type: 'Sonic SMG',
+    description: 'Every fifth shot sends a stunning sonic pulse through nearby targets at the impact point.',
+    color: '#41e7cf',
+    damage: 23,
+    interval: 0.078,
+    capacity: 40,
+    stock: 200,
+    reload: 1.38,
+    spread: 0.022,
+    recoil: 0.22,
+    zoom: 1.28,
+    reach: 44,
+    tags: ['Sonic pulse', 'Stun'],
+  },
+  {
+    id: 'comet',
+    name: 'Meteor',
+    type: 'Impact rifle',
+    description: 'Punch a round into a target or the scenery to set off a compact explosion.',
+    color: '#ffaa68',
+    damage: 99,
+    interval: 0.296,
+    capacity: 10,
+    stock: 60,
+    reload: 1.7,
+    spread: 0.006,
+    recoil: 0.51,
+    zoom: 1.88,
+    reach: 70,
+    tags: ['Blast rounds', 'Precision'],
+  },
+  {
+    id: 'storm',
+    pellets: 5,
+    name: 'Thunderclap',
+    type: 'Arc shotgun',
+    description: 'Five lightning bolts fork into neighbouring zombies. A single blast lights up a crowd.',
+    color: '#71eaff',
+    damage: 32,
+    interval: 0.675,
+    capacity: 5,
+    stock: 30,
+    reload: 1.92,
+    spread: 0.127,
+    recoil: 0.92,
+    zoom: 1.24,
+    reach: 23,
+    tags: ['5 bolts', 'Chain lightning'],
+  },
+  {
+    id: 'void',
+    name: 'Eclipse',
+    type: 'Gravity cannon',
+    description: 'A violet singularity pulls survivors toward its centre and briefly stuns them.',
+    color: '#bd8cff',
+    damage: 232,
+    interval: 0.87,
+    capacity: 5,
+    stock: 25,
+    reload: 2.21,
+    spread: 0.003,
+    recoil: 0.85,
+    zoom: 1.32,
+    reach: 70,
+    tags: ['Gravity well', 'Stun'],
+  },
+  {
+    id: 'prism',
+    name: 'Aurora',
+    type: 'Cryo beam',
+    description: 'A sustained beam cuts through the entire line and chills every zombie it touches.',
+    color: '#a3ffcf',
+    damage: 23,
+    interval: 0.063,
+    capacity: 65,
+    stock: 260,
+    reload: 2.23,
+    spread: 0.003,
+    recoil: 0.088,
+    zoom: 1.64,
+    reach: 60,
+    tags: ['Piercing', 'Slow'],
+  },
+  {
+    id: 'pump',
+    name: 'Pump Shotgun',
+    type: 'Pump action',
+    description: 'A tight blast that pushes the horde back. Loads one shell at a time. Fire to stop loading.',
+    color: '#ffa352',
+    damage: 24,
+    pellets: 11,
+    interval: 0.78,
+    capacity: 6,
+    stock: 36,
+    reload: 0.42,
+    pump: true,
+    spread: 0.096,
+    recoil: 1.06,
+    zoom: 1.28,
+    reach: 30,
+    tags: ['11 pellets', 'Pump action'],
+  },
+  {
+    id: 'eagle',
+    name: 'Desert Eagle',
+    type: 'Heavy pistol',
+    description: 'Each shot can hit two zombies in a line. The second takes half damage.',
+    color: '#ffce54',
+    damage: 106,
+    interval: 0.37,
+    capacity: 7,
+    stock: 56,
+    reload: 1.38,
+    spread: 0.006,
+    recoil: 0.88,
+    zoom: 1.5,
+    reach: 60,
+    tags: ['Piercing', '2 targets'],
+  },
+  {
+    id: 'magnum',
+    name: 'Magnum',
+    type: 'Revolver',
+    description: 'The last shot deals double damage and leaves a violet trail.',
+    color: '#d297ff',
+    damage: 144,
+    interval: 0.51,
+    capacity: 6,
+    stock: 42,
+    reload: 1.62,
+    spread: 0.003,
+    recoil: 0.98,
+    zoom: 1.68,
+    reach: 69,
+    tags: ['Six shots', 'Finisher'],
+  },
+  {
+    id: 'whiteout',
+    name: 'Whiteout',
+    type: 'Cryo pump shotgun',
+    description: 'Frost pellets slow each target for two seconds. Fire between shells to interrupt reloading.',
+    color: '#66f3ff',
+    damage: 21,
+    pellets: 12,
+    interval: 0.62,
+    capacity: 8,
+    stock: 48,
+    reload: 0.34,
+    pump: true,
+    spread: 0.134,
+    recoil: 0.91,
+    zoom: 1.23,
+    reach: 27,
+    tags: ['Pump action', 'Slow'],
+  },
 ]
+export const STARTER = GUNS.findIndex((g) => g.id === 'service')
 export const PERKS = [
   { id: 'power', name: 'Overdrive', effect: '+22% weapon damage', icon: 'bolt' },
   { id: 'speed', name: 'Road runner', effect: '+15% movement speed', icon: 'fast' },
@@ -302,7 +648,6 @@ export interface Options {
   quality: number
   location: number
   difficulty: number
-  gun: number
   muted: boolean
   assist: boolean
 }
@@ -317,7 +662,6 @@ export const DEFAULTS: Options = {
   quality: 1,
   location: 0,
   difficulty: 1,
-  gun: 0,
   muted: false,
   assist: true,
 }

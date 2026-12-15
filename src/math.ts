@@ -4,7 +4,7 @@ export const mix = (a: number, b: number, t: number) => a + (b - a) * t
 export const approach = (v: number, goal: number, rate: number, dt: number) =>
   mix(v, goal, 1 - Math.exp(-rate * dt))
 export const mod = (n: number, m: number) => ((n % m) + m) % m
-export type Pt = { x: number; z: number }
+export type Pt = { x: number; z: number; y?: number }
 export type Vec = { x: number; y: number; z: number }
 export const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z)
 export const along = (a: Vec, d: Vec, t: number): Vec => ({

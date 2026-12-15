@@ -4,7 +4,7 @@ import { clamp, dist, mod } from './math'
 import { find } from './interface'
 import type { Controller } from './controller'
 
-type TickAction = 'pause' | 'arsenal' | 'previous' | 'next' | 'back' | 'mute' | 'screen'
+type TickAction = 'ready' | 'pause' | 'arsenal' | 'previous' | 'next' | 'back' | 'mute' | 'screen'
 export class Controls {
   touch = navigator.maxTouchPoints > 0 && matchMedia('(pointer:coarse)').matches
   drag = false
@@ -12,6 +12,7 @@ export class Controls {
   private shooting = false
   private tapped = false
   private pendingDash = false
+  private pendingInteract = false
   private pendingReload = false
   private keys = new Set<string>()
   private stick = { x: 0, y: 0 }
@@ -89,8 +90,10 @@ export class Controls {
       if (e.code === 'KeyR') this.pendingReload = true
       if (e.code === 'KeyF') this.tapped = true
       if (e.code === 'Space') this.pendingDash = true
+      if (e.code === 'KeyE' && !g.atShop) this.pendingInteract = true
       if (e.code === 'KeyP' || e.code === 'Escape') this.onAction('pause')
-      if (e.code === 'Tab') this.onAction('arsenal')
+      if (e.code === 'KeyN' || e.code === 'Enter') this.onAction('ready')
+      if (e.code === 'Tab' || e.code === 'KeyB' || (e.code === 'KeyE' && g.atShop)) this.onAction('arsenal')
       if (e.code === 'KeyM') this.onAction('mute')
       if (e.code === 'F11') {
         e.preventDefault()
@@ -122,12 +125,15 @@ export class Controls {
         const target = e.target as HTMLElement,
           btn = target.closest<HTMLElement>('button')
         const action = btn?.dataset.input ?? (this.stickZone.contains(target) ? 'move' : 'look')
-        if (action === 'arsenal' || action === 'pause') {
+        if (action === 'arsenal' || action === 'pause' || action === 'ready') {
           this.onAction(action)
           return
         }
         this.fingers.set(e.pointerId, { action, x: e.clientX, y: e.clientY })
-        if (action === 'jump') this.pendingDash = true
+        if (action === 'jump') {
+          if (game()?.canUse) this.pendingInteract = true
+          else this.pendingDash = true
+        }
         if (action === 'reload') this.pendingReload = true
         if (action === 'fire') this.shooting = this.tapped = true
         if (action === 'switch') this.onAction('next')
@@ -205,7 +211,13 @@ export class Controls {
     this.keys.clear()
     this.fingers.clear()
     this.centerStick()
-    this.pendingDash = this.pendingReload = this.aiming = this.shooting = this.tapped = false
+    this.pendingDash =
+      this.pendingInteract =
+      this.pendingReload =
+      this.aiming =
+      this.shooting =
+      this.tapped =
+        false
     find('.zoom')?.classList.remove('on')
     if (document.pointerLockElement === this.canvas) document.exitPointerLock()
     this.locked = false
@@ -223,7 +235,7 @@ export class Controls {
         x = mod(Math.atan2(o.x - h.x, o.z - h.z) - p.yaw + Math.PI, Math.PI * 2) - Math.PI
       const y = Math.atan2(h.y - 0.205 - o.y, d) - p.pitch
       const angle = Math.hypot(x, y)
-      if (angle < best && g.arena.clear(o, z, 0, 1.42)) {
+      if (angle < best && g.arena.visible(o, h)) {
         best = angle
         dx = x
         dy = y
@@ -249,10 +261,11 @@ export class Controls {
     cmd.sprint =
       this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || Math.hypot(this.stick.x, this.stick.y) > 0.91
     cmd.dash = this.pendingDash
+    cmd.interact = this.pendingInteract
     cmd.reload = this.pendingReload
     cmd.fire = this.shooting || this.tapped || this.keys.has('KeyF')
     cmd.aim = this.aiming || this.keys.has('KeyZ')
-    this.tapped = this.pendingDash = this.pendingReload = false
+    this.tapped = this.pendingDash = this.pendingInteract = this.pendingReload = false
     this.controller.poll(g, cmd, dt)
     if ((this.touch || this.controller.active) && this.prefs.assist && cmd.fire) this.assist(g, dt)
     return cmd

@@ -1,5 +1,10 @@
-import { GUNS, type Gun, type Options } from './content'
+import { top, towerAt } from './heights'
+import shots from '../audio/shots.wav'
+import { bossWave, GUNS, type Gun, type Options } from './content'
+import { insideBuilding } from './district'
+import { insideVenue } from './west'
 import type { Game, GameEvent, Sfx } from './game'
+import { storey } from './motel'
 import { clamp, dist } from './math'
 
 type Wave = OscillatorType | 'noise'
@@ -7,8 +12,10 @@ export class Sound {
   private ctx?: AudioContext
   private bus!: GainNode
   private music!: GainNode
+  private room!: GainNode
   private master!: GainNode
   private noise!: AudioBuffer
+  private shots?: AudioBuffer[]
   private last = 0
   private tick = 0
   private hitClock = -1
@@ -30,11 +37,43 @@ export class Sound {
         this.master.connect(limit)
         this.bus = a.createGain()
         this.bus.connect(this.master)
+        // Short, asymmetric wall returns in enclosed spaces. No feedback loop.
+        this.room = a.createGain()
+        for (const side of [-1, 1]) {
+          const echo = a.createDelay(0.1)
+          echo.delayTime.value = side < 0 ? 0.021 : 0.036
+          const filter = a.createBiquadFilter()
+          filter.frequency.value = 3250
+          const pan = a.createStereoPanner()
+          pan.pan.value = side * 0.78
+          const wet = a.createGain()
+          wet.gain.value = side < 0 ? 0.21 : 0.154
+          this.room.connect(echo).connect(filter).connect(pan).connect(wet).connect(this.bus)
+        }
         this.music = a.createGain()
         this.music.connect(this.master)
         this.noise = a.createBuffer(1, a.sampleRate * 2, a.sampleRate)
         const data = this.noise.getChannelData(0)
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+        void a
+          .decodeAudioData(shots.slice().buffer)
+          .then((buffer) => {
+            const rate = buffer.sampleRate
+            // Audacity exports one labelled second per entry, in catalog order.
+            if (buffer.length < GUNS.length * rate) return
+            this.shots = GUNS.map((gun, index) => {
+              const cue = a.createBuffer(1, rate, rate)
+              const out = cue.getChannelData(0)
+              buffer.copyFromChannel(out, 0, index * rate)
+              // Keep sustained bursts clear of the music and hit feedback.
+              const gain = gun.interval < 0.1 ? 0.48 : gun.interval < 0.2 || gun.id === 'trident' ? 0.61 : 0.77
+              for (let j = 0; j < rate; j++) out[j] *= gain
+              return cue
+            })
+          })
+          .catch(() => {
+            /* The short synth cue also covers unsupported audio decoders. */
+          })
         this.settings()
       } catch {
         this.ctx = undefined
@@ -103,44 +142,46 @@ export class Sound {
       source.stop(end)
     }
   }
-  private fire(g: Gun) {
+  fire(g: Gun, game?: Game) {
     const k = GUNS.indexOf(g)
-    const pitch = [149, 117, 98, 201, 181, 114, 132, 410, 609, 93, 65, 230][k] * (0.953 + Math.random() * 0.088)
-    const level = [0.54, 0.66, 0.78, 0.34, 0.485, 0.73, 0.35, 0.36, 0.42, 0.31, 0.78, 0.47][k]
-    const length = [0.222, 0.35, 0.478, 0.152, 0.18, 0.476, 0.156, 0.29, 0.38, 0.297, 0.53, 0.359][k]
-    const energy = k >= 7
-    this.tone('sine', pitch * 1.39, 33, length * 0.97, level)
-    this.tone('noise', energy ? 2150 : 3700, energy ? 320 : 118, length, level * 1.51, 0, 0, false, 0.001, 1.11)
-    if (k < 7) {
-      this.tone('noise', 9450, 1145, 0.084, level * 0.9)
-      this.tone('triangle', pitch * 2.15, pitch * 0.51, length * 0.41, level * 0.37)
-      this.tone('noise', 870, 129, length * 1.51, level * 0.53, 0.055, -0.43)
-      this.tone('noise', 880, 162, length * 1.33, level * 0.35, 0.096, 0.45)
-      this.tone('square', 831, 263, 0.047, 0.052, 0.063)
-      if (k === 2) {
-        this.tone('noise', 1868, 320, 0.24, 0.55, 0.33)
-        this.tone('noise', 4793, 312, 0.125, 0.48, 0.455)
-      }
-      if (k === 5) this.tone('sawtooth', 1609, 80, 0.51, 0.23, 0, 0, false, 0.002, 3700)
-    } else if (k === 7) {
-      for (let j = 0; j < 5; j++)
-        this.tone(
-          'sawtooth',
-          1796 / (1 + j * 0.11),
-          210 + j * 30,
-          0.155,
-          0.11,
-          j * 0.031,
-          (j % 2 ? 1 : -1) * 0.31,
-          false,
-          0.001,
-          4200,
-        )
-    } else if (k === 8) {
-      for (let j = 0; j < 7; j++) this.tone('sine', 1751 + j * 217, 903, 0.347, 0.101, j * 0.021, Math.sin(j))
-    } else if (k === 9) this.tone('noise', 534, 120, 0.403, 0.55, 0, 0, false, 0.017, 1.05)
-    else if (k === 10) this.tone('sawtooth', 659, 69, 0.618, 0.23, 0, 0, false, 0.003, 2055)
-    else this.tone('triangle', 113, 900, 0.375, 0.23, 0.018)
+    const ctx = this.ctx
+    if (!ctx || this.prefs.muted) return
+    if (!this.shots) {
+      this.tone('noise', 3500, 120, 0.26, 0.72)
+      this.tone('sine', 185, 46, 0.18, 0.42)
+      return
+    }
+    const voice = ctx.createBufferSource()
+    voice.buffer = this.shots[k]
+    voice.connect(this.bus)
+    if (game) {
+      voice.playbackRate.value = 0.966 + Math.random() * 0.068
+      if (g.id === 'gale') voice.playbackRate.value *= 0.88 + 0.19 * game.spin
+      const p = game.player
+      if (
+        game.atShop ||
+        p.y < 0 ||
+        (p.y < top && towerAt(game.arena.blocks, p)) ||
+        (p.y === 0 && insideVenue(p)) ||
+        (p.y === 0 && insideBuilding(game.arena.buildings, p)) ||
+        (game.arena.multi && p.y < 2 * storey && (p.z < -19 || p.x > 23))
+      )
+        voice.connect(this.room)
+    }
+    voice.start()
+    if (g.id === 'arc' || g.id === 'storm') {
+      for (let i = 0; i < 4; i++) this.tone('sawtooth', 1850 + i * 300, 84, 0.105, 0.11, i * 0.03)
+    }
+    if (g.id === 'flare') this.tone('noise', 290, 870, 0.44, 0.61, 0, 0, false, 0.045)
+    if (g.id === 'echo' && game && game.ammo.rounds % 5 === 0) this.tone('sine', 845, 84, 0.41, 0.32, 0.021)
+    if (g.id === 'rocket' || g.id === 'swarm') {
+      this.tone('noise', 350, 3200, 0.48, 0.47, 0.025)
+      this.tone('sine', 198, 38, 0.39, 0.52)
+    }
+    if (g.id === 'void') this.tone('triangle', 86, 510, 0.63, 0.23)
+    if (g.id === 'prism') this.tone('sine', 810, 1260, 0.095, 0.135)
+    if (g.id === 'magnum' && game?.ammo.rounds === 0) this.tone('triangle', 1250, 178, 0.41, 0.32, 0.035)
+    if (g.id === 'whiteout') this.tone('noise', 1280, 5490, 0.42, 0.36, 0.04)
   }
   play(name: Sfx, k = 1, pan = 0) {
     if (!this.ctx || this.prefs.muted) return
@@ -151,9 +192,32 @@ export class Sound {
         t('triangle', 440, 621, 0.136, 0.19)
         t('sine', 829, 659, 0.152, 0.14, 0.047)
         break
+      case 'door':
+        t('noise', 1840, 360, 0.27, 0.26, 0, 0.036)
+        t('triangle', 178, 90, 0.108, 0.116, 0.134)
+        t('noise', 638, 180, 0.104, 0.27, 0.135)
+        break
+      case 'rung':
+        t('noise', 1547, 257, 0.12, 0.34)
+        t('sine', 612, 552, 0.161, 0.08, 0.01)
+        break
+      case 'jump':
+        t('noise', 310, 1680, 0.54, 0.24, 0, 0.08)
+        t('sine', 130, 67, 0.21, 0.28)
+        break
+      case 'land':
+        t('noise', 620, 73, 0.32, 0.58)
+        t('sine', 114, 42, 0.3, 0.3)
+        break
       case 'dash':
         t('noise', 220, 2510, 0.394, 0.513)
         t('sine', 208, 54, 0.293, 0.32)
+        break
+      case 'pump':
+        t('noise', 2750, 250, 0.18, 0.44)
+        t('triangle', 275, 97, 0.086, 0.22, 0.018)
+        t('noise', 760, 3710, 0.146, 0.48, 0.118)
+        t('sine', 258, 114, 0.09, 0.22, 0.169)
         break
       case 'reload':
       case 'swap':
@@ -175,8 +239,15 @@ export class Sound {
       case 'hit':
         if (this.ctx.currentTime - this.hitClock < 0.045) return
         this.hitClock = this.ctx.currentTime
-        t('noise', 1054, 248, 0.13, 0.38, 0.015)
-        t('sine', name === 'crit' ? 1230 : 560, name === 'crit' ? 781 : 370, 0.164, 0.24, 0.027)
+        t('noise', 1420, 218, 0.16, 0.42, 0.02)
+        if (name === 'crit') {
+          t('sine', 1450, 1140, 0.19, 0.19, 0.03)
+          t('sine', 2170, 1990, 0.21, 0.1, 0.061)
+          t('noise', 5670, 1180, 0.09, 0.34, 0.052)
+        } else {
+          t('sine', 197, 65, 0.17, 0.25, 0.029)
+          t('triangle', 473, 202, 0.12, 0.13, 0.052)
+        }
         break
       case 'dead':
       case 'combo':
@@ -189,6 +260,11 @@ export class Sound {
         this.stepLeft = !this.stepLeft
         t('noise', this.stepLeft ? 236 : 266, 87, 0.166, 0.286)
         t('noise', 1755, 341, 0.178, 0.09, 0.02)
+        break
+      case 'search':
+        t('noise', 3400, 290, 0.23, 0.38)
+        t('triangle', 246, 79, 0.15, 0.3, 0.024)
+        for (let i = 0; i < 3; i++) t('sine', 580 + i * 228, 580 + i * 228, 0.33, 0.16, 0.09 + i * 0.065)
         break
       case 'pickup':
         t('sine', 642, 684, 0.239, 0.223)
@@ -215,6 +291,49 @@ export class Sound {
       case 'spit':
         t('noise', 910, 91, 0.56, 0.43)
         t('triangle', 280, 840, 0.134, 0.23)
+        break
+      case 'inhale':
+        // The rising pair separates a Siren's warning from the Leaper's rasp.
+        t('noise', 530, 2940, 0.97, 0.35, 0, 0.41)
+        for (const n of [1, 1.023]) {
+          t('sawtooth', 179 * n, 491 * n, 0.99, 0.088, 0, 0.57, 1350)
+          t('triangle', 354 * n, 879 * n, 0.84, 0.042, 0.12, 0.53)
+        }
+        break
+      case 'snarl':
+        for (const d of [0, 0.19]) {
+          t('noise', 2100, 460, 0.38, 0.28, d, 0.04)
+          t('sawtooth', 88 + d * 65, 52, 0.44, 0.14, d, 0.075, 1120)
+          t('sawtooth', 131 + d * 83, 58, 0.37, 0.11, d + 0.01, 0.064, 765)
+        }
+        break
+      case 'howl':
+        for (const n of [1, 1.027, 1.5]) {
+          t('sawtooth', 486 * n, 177 * n, 1.04, 0.119, 0, 0.061, 1640)
+          t('triangle', 247 * n, 513 * n, 0.42, 0.084, 0, 0.073)
+        }
+        t('noise', 1640, 350, 0.88, 0.5, 0.031, 0.076)
+        break
+      case 'pounce':
+        t('noise', 2790, 218, 0.45, 0.36, 0, 0.033)
+        t('sawtooth', 367, 61, 0.53, 0.27, 0.05, 0.06, 860)
+        break
+      case 'rattle':
+        for (let j = 0; j < 5; j++) t('noise', 2440, 451, 0.13, 0.38, 0.042 * j)
+        t('triangle', 286, 740, 0.48, 0.16)
+        break
+      case 'roots':
+        t('noise', 155, 2140, 1.17, 0.66, 0, 0.54)
+        for (let j = 0; j < 3; j++) t('sawtooth', 47 + j * 8, 107 + j * 11, 1.2, 0.13, 0.013 * j, 0.46, 410)
+        break
+      case 'beat':
+        for (let j = 0; j < 3; j++) {
+          t('sine', 160 + 60 * j, 51, 0.42, 0.53, j * 0.32)
+          t('triangle', 824, 582, 0.28, 0.18, j * 0.32)
+        }
+        break
+      case 'mend':
+        for (const d of [0, 0.191]) t('sine', 570, 1112, 0.43, 0.18, d, 0.078)
         break
       case 'charge':
         t('sawtooth', 62, 174, 0.83, 0.27, 0, 0.36, 840)
@@ -246,8 +365,10 @@ export class Sound {
     }
   }
   event(e: GameEvent, g: Game) {
-    if (e.type === 'shot') this.fire(e.gun)
+    if (e.type === 'shot') this.fire(e.gun, g)
     else if (e.type === 'sound') {
+      // The pump cue includes its own timed metallic accents. The synth is a fallback.
+      if (e.name === 'pump' && this.shots) return
       let pan = 0,
         k = 1
       if (e.p) {
@@ -263,7 +384,7 @@ export class Sound {
   score(wave = 0) {
     const a = this.ctx
     if (!a || this.prefs.muted || !this.prefs.music || a.state !== 'running') return
-    const step = 60 / (wave === 0 ? 80 : wave % 6 === 0 ? 128 : 101 + Math.min(14, wave * 2)) / 4
+    const step = 60 / (wave === 0 ? 80 : bossWave(wave) ? 128 : 101 + Math.min(14, wave * 2)) / 4
     if (this.last < a.currentTime - 0.15) this.last = a.currentTime
     while (this.last < a.currentTime + 0.106) {
       const j = this.tick++,
