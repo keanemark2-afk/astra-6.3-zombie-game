@@ -171,7 +171,9 @@ export const paint = (w: number, h: number, draw: (c: CanvasRenderingContext2D) 
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
-  draw(canvas.getContext('2d')!)
+  // These are drawn once, then read back for texture upload. Ask for CPU
+  // backing so every sign doesn't also keep a separate GPU canvas alive.
+  draw(canvas.getContext('2d', { willReadFrequently: true })!)
   const tex = new T.CanvasTexture(canvas)
   tex.colorSpace = T.SRGBColorSpace
   tex.anisotropy = 4

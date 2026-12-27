@@ -1,3 +1,14 @@
+import { coast, type Crash } from './crash'
+import { launch, lifetime, tumble, type Tumble } from './tumble'
+import { Career, bay, inBay } from './career'
+import { Race, delivery, jobs, otherJobs, races } from './jobs'
+import type { Make } from './collection'
+import { World } from './world'
+import { boundary, divide, turnAround } from './county'
+import { Car, drive, gates, gateReward } from './driving'
+import { Overdrive, laneOffset } from './overdrive'
+import { exitZ, lane, mileage, slope } from './highway'
+import { killsToCharge, meleeWeapons, type Melee } from './melee'
 import {
   isBoss,
   BREAK_SECONDS,
@@ -43,6 +54,9 @@ export interface Input {
   sprint: boolean
   dash: boolean
   interact?: boolean
+  brake?: boolean
+  boost?: boolean
+  horn?: boolean
   reload: boolean
 }
 export function idle(): Input {
@@ -97,6 +111,7 @@ export type Zombie = Vec & {
   front: number
   force: number
   death: number
+  tumble?: Tumble
   lastCrit: boolean
   moving: number
 }
@@ -111,6 +126,15 @@ export type Orb = Vec & {
   id: number
 }
 export type Sfx =
+  | 'bolt'
+  | 'boost'
+  | 'horn'
+  | 'gear'
+  | 'ignition'
+  | 'crash'
+  | 'swing'
+  | 'chop'
+  | 'crack'
   | 'reload'
   | 'pump'
   | 'loaded'
@@ -150,6 +174,8 @@ export type Sfx =
   | 'ricochet'
   | 'boss'
 export type GameEvent =
+  | { type: 'crash'; hit: Crash }
+  | { type: 'roadkill'; p: Vec; direction: Vec; speed: number; side: number; bounce: boolean; remote?: boolean }
   | { type: 'shot'; gun: Gun }
   | { type: 'sound'; name: Sfx; p?: Pt }
   | { type: 'ray'; a?: Vec; b: Vec; color: string; width: number; arc?: boolean }
@@ -239,9 +265,45 @@ export class Game {
     vx: 0,
     vz: 0,
   }
-  readonly arena: Layout
-  readonly panels: RoomDoor[]
+  arena: Layout
+  panels: RoomDoor[]
   trip?: Crossing
+  cars: Car[]
+  vehicle?: Car
+  cockpit = false
+  rearView = false
+  get cameraYaw() {
+    if (this.vehicle) {
+      if (this.rearView) return this.vehicle.yaw + Math.PI
+      if (this.cockpit) return this.vehicle.yaw
+    }
+    return this.player.yaw
+  }
+  gates = new Set<number>()
+  private cameraHold = 0
+  private ramDelay = new Map<number, number>()
+  race?: Overdrive
+  raceBest = 0
+  pulseReady = 0
+  private hornReady = 0
+  private ambushReady = 0
+  private roadSpawn() {
+    const x =
+      this.player.x -
+      (this.vehicle && Math.sin(this.vehicle.yaw) < -0.3 && mileage(this.player.x) > 85 ? -1 : 1) *
+        (46 + this.rand() * 30)
+    return { x, z: lane(x) + (this.rand() - 0.5) * 14, y: 0 }
+  }
+  melee?: Melee
+  meleeCharge = 0
+  get charged() {
+    return this.meleeCharge >= killsToCharge
+  }
+  swing = 0
+  heavy = false
+  private struck = false
+  private swingHeld = false
+  private queuedSwing?: boolean
   slot: number
   previous = STARTER
   shop = new Shop()
@@ -279,7 +341,7 @@ export class Game {
   fatal = false
   clearTime = 0
   breakLeft = 0
-  readonly relays: number[] = [0, 0, 0, 0]
+  relays: number[] = [0, 0, 0, 0]
   lastHit?: Zombie
   private nextId = 0
   private rand: () => number
@@ -297,14 +359,15 @@ export class Game {
     difficulty = 1,
     slot = STARTER,
     seed = (Math.random() * 2 ** 32) >>> 0,
-    readonly layout: Layout = MOTEL,
+    public layout: Layout = MOTEL,
   ) {
     // Keep each run's moving doors separate from the reusable scenery and
     // flow graph. Enemies can plan paths to a shut door and trigger it on approach.
     this.panels = layout.multi ? guestDoors() : []
-    this.arena = layout.multi ? { ...layout, ...layout.collision(this.panels) } : layout
-    this.flow = new Flow(0.405, layout)
-    this.bigFlow = new Flow(0.57, layout)
+    this.cars = layout.fleet()
+    this.arena = { ...layout, ...layout.collision(this.panels, this.cars) }
+    this.flow = new Flow(0.405, layout, this.cars)
+    this.bigFlow = new Flow(0.57, layout, this.cars)
     this.difficulty = DIFFICULTY[difficulty]
     this.slot = this.shop.owns(slot) ? slot : STARTER
     this.rand = rng(seed)
@@ -361,6 +424,8 @@ export class Game {
     this.phase = 'fight'
     this.waveTime = 0
     this.vaultTime = 0
+    this.gates.clear()
+    this.ramDelay.clear()
     this.enemies = []
     this.orbs = []
     this.beats = []
@@ -401,14 +466,17 @@ export class Game {
   private spawn(kind: Kind, pos?: Pt) {
     const p = this.player,
       def = INFECTION[kind]
+    if (!pos && mileage(p.x) > 14) pos = this.roadSpawn()
     if (!pos) {
       // Keep the opening waves local and let later spawns follow players into the side streets.
-      const nearby = this.arena.doors.filter((d) =>
+      const open = this.arena.doors.filter((d) => this.arena.free(d, 0.54))
+      const nearby = open.filter((d) =>
         p.z >= Z || p.x < WEST.entry + 9 ? dist(d, p) < 34 : d.x >= WEST.entry && d.z <= Z,
       )
       const valid = nearby.filter((d) => dist(d, p) > 10 && !this.enemies.some((z) => dist(d, z) < 1.2))
       const list = valid.length ? valid : nearby.filter((d) => dist(d, p) > 7)
-      pos = list[Math.floor(this.rand() * list.length)]
+      const available = list.length ? list : open.filter((d) => dist(d, p) > 7)
+      pos = available[Math.floor(this.rand() * available.length)]
     }
     const size = def.size * (0.972 + 0.056 * this.rand())
     const max = Math.round(def.hp * this.difficulty.scale * (1 + 0.052 * (this.wave - 1)))
@@ -464,7 +532,7 @@ export class Game {
     this.shop.credits += credits
   }
   get nearbyCase() {
-    if (this.trip || (this.phase !== 'fight' && this.phase !== 'cleared')) return
+    if (this.vehicle || this.trip || (this.phase !== 'fight' && this.phase !== 'cleared')) return
     const p = this.player
     return this.caches.find(
       (c) =>
@@ -475,7 +543,7 @@ export class Game {
     )
   }
   get terminal() {
-    if (this.trip || (!this.onBreak && this.phase !== 'fight')) return
+    if (this.vehicle || this.trip || (!this.onBreak && this.phase !== 'fight')) return
     const p = this.player
     if (p.y !== -storey && p.y !== top) return
     return this.arena.blocks.find(
@@ -483,7 +551,7 @@ export class Game {
     )
   }
   get canUse() {
-    return !!(this.nearbyCase || this.terminal)
+    return !!(this.vehicle || this.nearbyCase || this.terminal || this.nearbyCar)
   }
   private operate() {
     const b = this.terminal
@@ -511,6 +579,22 @@ export class Game {
     if (!c) return this.operate()
     c.openedAt = this.time
     const p = this.player
+    if (c.weapon && c.stop !== undefined && this.world) {
+      const slot = GUNS.findIndex((g) => g.id === c.weapon)
+      const gun = GUNS[slot]
+      this.shop.grant(slot)
+      this.weapons[slot] = { rounds: gun.capacity, stock: gun.stock }
+      this.equip(slot)
+      this.world.looted.add(c.stop)
+      if (this.world.pin === c.stop) this.world.pin = undefined
+      const complete = this.world.looted.size === 6
+      const credits = c.credits + (complete ? 350 : 0)
+      this.reward(credits)
+      p.armor = Math.min(50, p.armor + 15)
+      this.notice(gun.name + '   /   ' + this.world.looted.size + ' of 6   /   +' + credits + ' CR', '#ffce71')
+      this.sound(complete ? 'victory' : 'pickup')
+      return
+    }
     let reward = ''
     switch (c.contents) {
       case 'ammo': {
@@ -592,6 +676,7 @@ export class Game {
     const { x, y, z } = this.player
     return (
       (this.phase === 'fight' || this.phase === 'cleared') &&
+      !this.vehicle &&
       y === 0 &&
       Math.abs(x) < STORE.halfWidth - 0.2 &&
       z >= STORE.front &&
@@ -693,21 +778,39 @@ export class Game {
     this.wave++
     this.begin()
   }
+  cycleMelee() {
+    if (this.vehicle) return
+    if (this.melee === meleeWeapons[1]) return this.equip(this.slot)
+    this.equipMelee(this.melee ? meleeWeapons[1] : meleeWeapons[0])
+  }
+  equipMelee(weapon: Melee) {
+    if (this.melee === weapon) return
+    this.melee = weapon
+    this.resetWeapon()
+  }
   cycle(step: 1 | -1) {
+    if (this.melee) return this.equip(this.slot)
     for (let i = 1; i < GUNS.length; i++) {
       const slot = (this.slot + i * step + GUNS.length) % GUNS.length
       if (this.shop.owns(slot)) return this.equip(slot)
     }
   }
   equip(slot: number) {
-    if (slot === this.slot || !GUNS[slot]) return
+    if ((slot === this.slot && !this.melee) || !GUNS[slot]) return
     if (!this.shop.owns(slot)) {
       const gun = GUNS[slot]
       this.notice(gun.name + '   /   Shop   ' + prices[gun.id] + ' CR', '#ffce71')
       return
     }
-    this.previous = this.slot
+    if (slot !== this.slot) this.previous = this.slot
     this.slot = slot
+    this.melee = undefined
+    this.resetWeapon()
+  }
+  private resetWeapon() {
+    this.swing = 0
+    this.queuedSwing = undefined
+    this.swingHeld = false
     this.reloadLeft = 0
     this.swapLeft = 0.255
     this.cooldown = 0
@@ -720,20 +823,801 @@ export class Game {
     this.sound('swap')
   }
   reload() {
-    if (this.reloadLeft > 0 || !this.ammo.stock || this.ammo.rounds >= this.gun.capacity || this.burst > 0)
+    if (
+      this.vehicle ||
+      this.melee ||
+      this.reloadLeft > 0 ||
+      !this.ammo.stock ||
+      this.ammo.rounds >= this.gun.capacity ||
+      this.burst > 0
+    )
       return
     this.reloadLeft = this.reloadTime
     this.sound('reload')
   }
   look(dx: number, dy: number) {
+    if (this.race) return
+    if (this.vehicle) {
+      if (this.rearView || this.cockpit) return
+      if (dx || dy) this.cameraHold = 0.78
+      this.player.yaw -= dx
+      this.player.pitch = clamp(this.player.pitch - dy, -0.67, 0.19)
+      return
+    }
     const p = this.player,
       scale = 1 / (1 + (this.gun.zoom - 1) * p.aim)
     p.yaw -= dx * scale
     p.pitch = clamp(p.pitch - dy * scale, -1.4, 1.4)
   }
   get route() {
-    if (this.trip) return
+    if (this.vehicle || this.trip) return
     return skyRoute(this.arena.sky, this.player) ?? (this.layout.multi ? crossing(this.player) : undefined)
+  }
+  get nearbyCar() {
+    const p = this.player
+    if (this.vehicle || p.y !== 0 || this.trip || this.atShop || this.route) return
+    let best = 2.06,
+      nearest: Car | undefined
+    for (const car of this.cars) {
+      if (car.recoil || dist(car, p) > 5) continue
+      const gap = car.distance(p)
+      if (gap >= best) continue
+      const a = car.local(p)
+      const edge = car.point(clamp(a.x, -car.w, car.w), clamp(a.z, -car.l, car.l))
+      const delta = { x: edge.x - p.x, y: 0, z: edge.z - p.z }
+      if (this.arena.trace({ ...p, y: 0.76 }, delta, 0.99).axis !== -1) continue
+      best = gap
+      nearest = car
+    }
+    return nearest
+  }
+  get atGarage() {
+    return !!(
+      this.world &&
+      this.phase === 'fight' &&
+      !this.trip &&
+      inBay(this.player) &&
+      (!this.vehicle || Math.hypot(this.vehicle.speed, this.vehicle.slip) < 3)
+    )
+  }
+  get inBayCar() {
+    return this.atGarage ? (this.vehicle ?? this.cars.find((c) => inBay(c))) : undefined
+  }
+  checkIn(car = this.inBayCar) {
+    const w = this.world
+    if (!w || !this.atGarage || !car || !inBay(car) || !w.career.claim(car.kind)) return false
+    w.garagePin = false
+    car.tuneUp(w.career.tune(car.kind)!)
+    car.damage.reset()
+    car.docking = false
+    car.speed = car.slip = car.steer = 0
+    car.boost = 1
+    car.blood = 0
+    return true
+  }
+  updateTune(id: Make) {
+    const tune = this.world?.career.tune(id)
+    if (tune) for (const c of this.cars) if (c.personal && c.kind === id) c.tuneUp(tune)
+  }
+  get canTow() {
+    return !!(
+      this.world &&
+      !this.world.job &&
+      this.vehicle &&
+      this.phase === 'fight' &&
+      !this.atGarage &&
+      (this.vehicle.damage.wear > 0 || Math.hypot(this.vehicle.speed, this.vehicle.slip) < 2)
+    )
+  }
+  tow() {
+    const c = this.vehicle,
+      w = this.world
+    if (!this.canTow || !w || !c) return false
+    const other = w.colliders.filter((q) => q !== c)
+    const site = [0, -4.85, 4.85, -10.91, 10.91]
+      .map((dx) => ({ x: bay.x + dx, z: bay.z, yaw: Math.PI / 2 }))
+      .find((p) => !this.arena.contact(Car.create(c.kind, p.x, p.z, p.yaw), other, w.here.plan))
+    if (!site) return false
+    w.drift.reset()
+    c.park()
+    c.damage.reset()
+    Object.assign(c, site, { occupied: true, blood: 0, boost: 1 })
+    Object.assign(this.player, site, { pitch: 0, shake: 0, invuln: 2 })
+    this.rearView = false
+    this.cameraHold = 0
+    w.order = undefined
+    w.result = undefined
+    w.pin = undefined
+    w.garagePin = false
+    if (!this.checkIn(c)) w.garagePin = true
+    this.flow.refresh()
+    this.bigFlow.refresh()
+    w.navigation.reset()
+    this.notice('Towed   /   Fully repaired', '#73ffe5')
+    this.sound('loaded')
+    return true
+  }
+  driveFromGarage(id: Make, neon = false) {
+    const w = this.world
+    const tune = w?.career.tune(id)
+    if (!this.atGarage || !w || !tune || w.job?.kind === 'race') return false
+    const old = this.inBayCar
+    const car = Car.create(id, bay.x, bay.z, Math.PI / 2).tuneUp(tune)
+    const stored = this.cars.find((c) => c.personal && c.kind === id && c !== old)
+    const others = this.cars.filter((c) => c !== old && c !== stored)
+    if (this.arena.contact(car, others, w.here.plan)) return false
+    car.neonKit = neon || !!old?.neonKit
+    car.paintSeed = 0
+    if (old) {
+      old.park()
+      this.cars.splice(this.cars.indexOf(old), 1)
+    }
+    if (stored) this.cars.splice(this.cars.indexOf(stored), 1)
+    this.vehicle = undefined
+    this.cars.push(car)
+    w.refresh()
+    w.garagePin = false
+    w.order = undefined
+    w.result = undefined
+    w.career.select(id)
+    this.useCar(car)
+    this.player.invuln = 1.5
+    this.notice(car.model.name + '   /   Ready', '#72ffe4')
+    return true
+  }
+  private income(amount: number, text: string) {
+    const w = this.world
+    if (!w) return
+    const prev = w.income
+    if (prev && prev.until > this.time + 0.72 && prev.text === text) amount += prev.amount
+    w.income = { text, amount, until: this.time + 1.7 }
+  }
+  startJob(index: number) {
+    const w = this.world,
+      p = this.player,
+      car = this.vehicle
+    if (!w || w.job || this.phase !== 'fight' || this.trip || !jobs[index]) return false
+    if (index < races.length) {
+      if (!car) return false
+      const r = new Race(index, w.index, (id) => Car.create(id))
+      const start = r.position(w.index, 0, 0)
+      r.place(w.index)
+      const blocked = (c: Car) =>
+        this.arena.contact(
+          c,
+          this.cars.filter((q) => q !== car),
+          w.here.plan,
+        )
+      if (blocked(Car.create(car.kind, start.x, start.z, start.yaw)) || r.rivals.some((q) => blocked(q.car)))
+        return false
+      car.park()
+      car.occupied = true
+      car.boost = 1
+      Object.assign(car, start)
+      Object.assign(p, start, { pitch: 0, invuln: 4, shake: 0 })
+      this.cameraHold = 0
+      this.rearView = false
+      this.enemies = []
+      this.orbs = []
+      this.beats = []
+      w.job = r
+      w.traffic.nearby.length = 0
+      this.sound('beat')
+    } else if (index === races.length) {
+      if (!car) return false
+      w.job = delivery(p, w.here.plan.sites, w.index, w.career.jobs)
+      this.notice('Deliver to ' + w.job.target.name + '   /   Stop in the ring', '#ffce71')
+    } else {
+      w.job = { kind: 'hunt', initial: 90, remaining: 90, kills: this.kills, nextSpawn: 0 }
+      this.notice('Horde control   /   10 kills in 90s', '#ffce71')
+    }
+    w.drift.reset()
+    w.pin = undefined
+    w.garagePin = false
+    w.order = undefined
+    w.result = undefined
+    w.refresh()
+    this.sound('loaded')
+    return true
+  }
+  finishJob(title = 'Job cancelled', detail = 'No payout', payout = 0) {
+    const w = this.world,
+      job = w?.job
+    if (!w || !job) return
+    if (payout) {
+      const record = w.career.complete(
+        payout,
+        job.kind === 'race' ? job.index : undefined,
+        job.kind === 'race' ? job.elapsed : undefined,
+      )
+      if (record) detail += '   /   PB'
+      this.earned += payout
+      this.sound('victory')
+    } else this.sound('empty')
+    w.result = { title, detail, payout, time: this.time }
+    w.job = undefined
+    w.refresh()
+  }
+  private contracts(w: World, dt: number) {
+    const job = w.job,
+      p = this.player,
+      car = this.vehicle
+    if (!job) return
+    if (job.kind === 'race') {
+      if (!car) return this.finishJob('Race abandoned')
+      const was = Math.ceil(-job.elapsed)
+      const state = job.tick(
+        dt,
+        car,
+        w.index,
+        (c) => this.arena.contact(c, w.colliders, w.here.plan),
+        this.secondaryImpact,
+      )
+      if (was > 0 && was !== Math.ceil(-job.elapsed)) this.sound(was === 1 ? 'bolt' : 'beat')
+      if (state === 'gate') {
+        this.notice('Gate   /   +15 CR at finish', '#65f9ed')
+        this.sound('pickup')
+      } else if (state === 'missed') this.notice('Gate missed', '#ffad53')
+      else if (state === 'finish')
+        this.finishJob(
+          ['1st place', '2nd place', '3rd place'][job.rank - 1],
+          job.elapsed.toFixed(2) + ' s   /   ' + job.passed + ' gates',
+          job.payout,
+        )
+      else if (state)
+        this.finishJob(
+          state === 'gates' ? 'Missed required gates' : job.remaining <= 0 ? 'Time expired' : 'Left the course',
+        )
+      return
+    }
+    job.remaining -= dt
+    if (job.remaining <= 0) return this.finishJob('Time expired')
+    if (job.kind === 'delivery') {
+      if (car && job.region === w.index && dist(car, job.target) < 6 && Math.abs(car.speed) < 2.8)
+        this.finishJob(
+          'Delivered',
+          job.target.name + '   /   ' + Math.ceil(job.remaining) + 's left',
+          otherJobs[0].prize,
+        )
+      return
+    }
+    if (this.kills - job.kills >= 10)
+      return this.finishJob(
+        'Bounty complete',
+        '10 KILLS   /   ' + Math.ceil(job.remaining) + 's left',
+        otherJobs[1].prize,
+      )
+    if (this.time < job.nextSpawn || this.enemies.filter((z) => z.hp).length >= 12) return
+    job.nextSpawn = this.time + 2.35
+    for (let j = 0; j < 5; j++) {
+      const type = j === 4 ? 'sprinter' : 'drifter'
+      if (p.x >= WEST.edge) {
+        this.spawn(type)
+        continue
+      }
+      const heading = car?.yaw ?? p.yaw
+      for (let i = 0; i < 10; i++) {
+        const offset = (this.rand() - 0.5) * 8
+        const ahead = (car ? 33 + Math.abs(car.speed) * 0.45 : 16) + 8 * this.rand()
+        const x = p.x - Math.sin(heading) * ahead
+        const z =
+          car && Math.abs(car.z - lane(car.x)) < 9 ? lane(x) + offset : p.z - Math.cos(heading) * ahead + offset
+        if (
+          x > WEST.edge ||
+          x < divide ||
+          Math.abs(z - exitZ) > boundary ||
+          !this.arena.free({ x, z }, 0.6) ||
+          dist(p, { x, z }) < 10 ||
+          this.enemies.some((e) => dist(e, { x, z }) < 1)
+        )
+          continue
+        this.spawn(type, { x, z })
+        break
+      }
+    }
+  }
+  world?: World
+  startWorld(career = new Career()) {
+    this.world = new World(this.layout, this.lootRoll, career)
+    this.shop = new Shop(career)
+    this.cars = this.world.cars
+    this.enterRegion()
+    this.queue = []
+    this.notice('Open world   /   Kill zombies for credits', '#85fff2')
+  }
+  private enterRegion() {
+    const r = this.world!.here
+    this.layout = r.layout
+    this.arena = r.arena
+    this.panels = r.panels
+    this.flow = r.flow
+    this.bigFlow = r.bigFlow
+    this.gates = r.gates
+    this.vaultTime = r.vaultTime
+    this.caches = r.caches
+    this.relays = r.relays
+  }
+  private travel(world: World) {
+    const p = this.player
+    if (p.x < divide) {
+      // Rebase at the tunnel midpoint. Preserve the car, its momentum, all
+      // parked cars, nearby threats and projectiles in the same continuous run.
+      world.here.vaultTime = this.vaultTime
+      world.cross()
+      this.enterRegion()
+      turnAround(p)
+      p.vx *= -1
+      p.vz *= -1
+      p.dx *= -1
+      p.dz *= -1
+      for (const z of this.enemies) {
+        turnAround(z)
+        z.dx *= -1
+        z.dz *= -1
+        z.pushX *= -1
+        z.pushZ *= -1
+        if (z.tumble) {
+          z.tumble.dx *= -1
+          z.tumble.dz *= -1
+        }
+        if (z.mark) turnAround(z.mark)
+      }
+      for (const orb of this.orbs) {
+        turnAround(orb)
+        orb.velocity.x *= -1
+        orb.velocity.z *= -1
+      }
+      this.drops.forEach(turnAround)
+      this.beats.forEach(turnAround)
+      this.notice(this.arena.name + '   /   1.54 KM', '#72ffe4')
+    }
+    const d = mileage(p.x)
+    const site = world.closest(p)
+    if (site && !world.visited.has(site.name)) {
+      world.visited.add(site.name)
+      this.notice(site.name + '   /   ' + site.service, '#ffd888')
+      this.sound('loaded')
+    }
+    if (!d && !world.visited.has(this.arena.name)) {
+      world.visited.add(this.arena.name)
+      this.reward(100)
+      this.notice(this.arena.name + '   /   +100 CR', '#72ffe4')
+      this.sound('clear')
+    }
+    this.enemies = this.enemies.filter((z) => dist(z, p) < 105)
+    const town = d === 0
+    const key = town ? this.arena.name : (site?.name ?? world.index + ' / ' + Math.floor(d / 240))
+    if ((world.encounters.get(key) ?? -Infinity) + 110 > this.time || d > 1390 || (d > 0 && d < 64)) return
+    world.encounters.set(key, this.time)
+    const kinds: Kind[] = town
+      ? ['drifter', 'sprinter', 'drifter', 'brute', 'drifter', 'bloater']
+      : site
+        ? ['drifter', 'drifter', 'sprinter', site.id % 2 ? 'shell' : 'brute']
+        : ['drifter', 'drifter', 'sprinter']
+    for (const kind of kinds) {
+      if (town) {
+        this.spawn(kind)
+        continue
+      }
+      for (let j = 0; j < 16; j++) {
+        const x = site
+          ? site.x + this.rand() * 34 - 17
+          : p.x + (Math.sin(this.vehicle?.yaw ?? p.yaw) < 0 ? 1 : -1) * (33 + this.rand() * 16)
+        const z = site ? site.z - site.side * (9 + this.rand() * 13) : lane(x) + this.rand() * 9 - 4.5
+        const q = { x, z }
+        if (dist(q, p) < 12 || !this.arena.free(q, 0.62) || this.enemies.some((e) => dist(e, q) < 1.5)) continue
+        this.spawn(kind, q)
+        break
+      }
+    }
+  }
+  startOverdrive(best = 0) {
+    const car = this.nearbyCar!
+    const race = (this.race = new Overdrive(this.arena.theme === 'cinema'))
+    this.raceBest = best
+    this.enemies = []
+    this.queue = []
+    this.events.length = 0
+    car.x = WEST.edge - 5
+    car.z = lane(car.x) + race.offset
+    car.speed = 24
+    car.yaw = Math.PI / 2
+    this.useCar(car)
+    race.populate(car.x, this.roadPack)
+  }
+  private roadPack = (pos: Pt, tough: boolean) => {
+    this.spawn(tough ? 'brute' : 'drifter', pos)
+  }
+  private honk(car: Car) {
+    if (this.time < this.hornReady) return
+    this.hornReady = this.time + 0.65
+    this.sound('horn')
+    if (this.time < this.pulseReady) return
+    this.pulseReady = this.time + 9
+    const a = { x: car.x, z: car.z, y: car.h + 0.18 }
+    this.effect({ ...a, y: 0.35 }, 'sonic', 12)
+    this.sound('slam')
+    let hits = 0
+    for (const z of this.enemies) {
+      const r = dist(z, car)
+      if (!z.hp || r > 12 || Math.abs(z.y) > 2 || !this.arena.visible(a, body(z))) continue
+      const b = body(z)
+      const d = { x: (z.x - car.x) / (r || 1), y: 0.25, z: (z.z - car.z) / (r || 1) }
+      this.events.push({ type: 'ray', a, b, color: '#76faff', width: 0.056, arc: true })
+      if (!isBoss(z.kind)) z.stun = 1.2
+      this.damage(z, 136 - r * 4, false, b, d, 18, true)
+      hits++
+    }
+    if (hits) this.notice('Sonic horn    /    ' + hits + ' hit', '#6af9ff')
+  }
+  private raceTick(dt: number, input: Input, race: Overdrive) {
+    const car = this.vehicle!,
+      p = this.player
+    const boosting = car.boosting,
+      gear = car.gear,
+      fever = race.fever
+    const remaining = Math.ceil(race.seconds)
+    const landed = race.step(car, dt, input.strafe, !!input.brake || input.forward < -0.5, !!input.boost)
+    p.shake = approach(p.shake, 0, 11, dt)
+    if (landed) {
+      this.effect({ x: car.x, z: car.z, y: 0.1 }, 'spark', 1.8)
+      p.shake = 0.62
+      this.sound('land')
+    }
+    if (car.boosting && !boosting) this.sound('boost')
+    if (car.gear > gear) this.sound('gear')
+    p.x = car.x
+    p.z = car.z
+    p.yaw = Math.PI / 2 - Math.atan(slope(car.x - 9))
+    this.rearView = input.aim
+    this.hit = Math.max(0, this.hit - dt)
+    // Resolve once at the nose, or at the foot of a ramp. Missed props
+    // stay visible until the chase camera has cleared them.
+    race.markers = race.markers.filter((item) => {
+      if (item.passed) return item.x < car.x + 18
+      if (item.x < car.x - (item.kind === 'ramp' ? 6 : car.l)) return true
+      item.passed = true
+      const gap = Math.abs(race.offset - laneOffset(item.index))
+      const magnet = race.fever && item.kind === 'bolt'
+      const currentLane = Math.round((6 - race.offset) / 4)
+      if (magnet ? gap > 6.5 : currentLane !== item.index) return true
+      const at = { ...item, y: 1 }
+      if (item.kind === 'wall') {
+        if (car.air > 1.3) {
+          this.score += race.award(160, 'FLYOVER', '#62f7ef')
+          return true
+        }
+        this.effect(at, 'rocket', 2.4)
+        this.events.push({
+          type: 'crash',
+          hit: {
+            p: at,
+            normal: { x: 1, z: 0 },
+            speed: car.speed,
+            tangent: 0,
+            metal: true,
+            scrape: false,
+            side: 0,
+          },
+        })
+        if (car.boosting) {
+          this.score += race.award(130, 'SMASH', '#ffaa4e')
+          race.wrecks++
+          this.sound('boom')
+          p.shake = 0.29
+        } else {
+          race.crash()
+          car.speed *= 0.49
+          p.shake = 1
+          this.sound('crash')
+        }
+      } else if (item.kind === 'ramp') {
+        race.jump(item)
+        this.sound('jump')
+        this.score += race.award(100, 'TAKEOFF', '#69ffed')
+        return true
+      } else if (item.kind === 'clock') {
+        race.seconds += 3
+        this.sound('mend')
+        this.score += race.award(100, '+3 SEC', '#ff92db')
+        this.effect(at, 'howl', 1.4)
+      } else {
+        race.bolts++
+        car.boost = Math.min(1, car.boost + 0.07)
+        this.sound('bolt')
+        this.score += race.award(40, 'BOLT', '#ffe37e')
+        this.effect(at, 'pulse', 0.84)
+      }
+      return false
+    })
+    for (const z of this.enemies) {
+      if (!z.hp) {
+        this.fall(z, dt)
+        z.hit = Math.max(0, z.hit - dt)
+        continue
+      }
+      z.phase += dt * 6
+      z.yaw = Math.PI / 2 - Math.atan(slope(z.x))
+      if (z.x > car.x - car.l && z.x <= car.x && car.air < 1 && Math.abs(z.z - car.z) < 1.65) {
+        this.damage(z, z.hp + 1, false, body(z), direction(car.yaw, 0), 35, true, 2.2, car)
+        p.shake = 0.22
+      }
+    }
+    this.enemies = this.enemies.filter((z) => z.x < car.x + 24 && z.death < lifetime(z))
+    race.populate(car.x, this.roadPack)
+    if (!fever && race.fever) this.sound('combo')
+    if (remaining <= 6 && race.seconds > 0 && Math.ceil(race.seconds) < remaining) this.sound('beat')
+    if (race.seconds <= 0) {
+      this.phase = 'won'
+      this.sound('victory')
+    }
+  }
+  private useCar(car: Car) {
+    const p = this.player
+    if (this.vehicle) {
+      // Try the driver's door first, then the other door, quarter panels and bumpers.
+      const w = car.w + 0.66,
+        l = car.l + 0.66
+      const exits = [
+        [-w, 0],
+        [w, 0],
+        [-w, 1],
+        [w, 1],
+        [-w, -1],
+        [w, -1],
+        [0, l],
+        [0, -l],
+      ]
+      const exit = exits
+        .map(([x, z]) => car.point(x, z))
+        .find(
+          (q) =>
+            this.arena.free(q, 0.38) &&
+            this.arena.clear(p, q, 0.27) &&
+            !this.enemies.some((z) => z.hp > 0 && Math.abs(z.y) < 1 && dist(q, z) < zRadius(z) + 0.43),
+        )
+      if (!exit) {
+        this.notice('Exit blocked   /   Move the car', '#ffb751')
+        return
+      }
+      car.park()
+      const parked = this.checkIn(car)
+      Object.assign(p, exit, { pitch: -0.025, yaw: car.yaw, invuln: Math.max(0.48, p.invuln) })
+      if (parked) this.notice('Parked   /   ' + car.model.name + '   /   Garage', '#74ffb9')
+      this.vehicle = undefined
+      this.rearView = false
+      this.swapLeft = 0.255
+      this.sound('door')
+    } else {
+      this.vehicle = car
+      if (car.recoil) car.park()
+      car.occupied = true
+      this.cameraHold = 0
+      this.resetWeapon()
+      Object.assign(p, {
+        x: car.x,
+        z: car.z,
+        yaw: car.yaw,
+        pitch: 0,
+        vx: 0,
+        vz: 0,
+        move: 0,
+        dash: 0,
+        sprint: 0,
+        kick: 0,
+      })
+      this.sound('ignition')
+    }
+    this.flow.refresh()
+    this.bigFlow.refresh()
+    this.world?.navigation.reset()
+  }
+  uTurn() {
+    const car = this.vehicle
+    if (!car || !this.world || this.world.job?.kind === 'race') return
+    if (Math.hypot(car.speed, car.slip) > 2) {
+      this.notice('Brake to a stop for a U-turn', '#ffd888')
+      return
+    }
+    // Reversing the parked footprint is safe even between two garage walls.
+    car.yaw += car.yaw > 0 ? -Math.PI : Math.PI
+    car.speed = car.slip = car.steer = this.cameraHold = 0
+    this.player.yaw = car.yaw
+    this.player.pitch = 0
+    this.sound('gear')
+  }
+  private secondaryImpact = (hit: Crash) => {
+    if (dist(this.player, hit.p) > 84) return
+    this.events.push({ type: 'crash', hit })
+    if (!hit.remote) this.player.shake = Math.min(1, this.player.shake + 0.024 * hit.speed)
+  }
+  private driveCar(car: Car, dt: number, cmd: Input) {
+    if (cmd.reload) this.uTurn()
+    const p = this.player
+    this.rearView = cmd.aim
+    const startX = car.x,
+      startZ = car.z
+    const boost = car.boosting,
+      gear = car.gear
+    // The navigator only applies the service brake if the driver has
+    // requested a garage stop. Integrate dv/dt = -(18 + .21 v) * grip.
+    if (car.docked && cmd.forward > 0 && !cmd.strafe) cmd = { ...cmd, forward: 0, brake: true, boost: false }
+    else car.docked = false
+    if (!this.world?.garagePin || cmd.forward < 0 || cmd.strafe || car.impact) car.docking = false
+    else if (!car.docking) {
+      const v = Math.max(0, car.speed),
+        distance = (car.x - bay.x) * Math.sign(Math.sin(car.yaw))
+      const stop = (v - (18 / 0.21) * Math.log1p((0.21 * v) / 18)) / (0.21 * car.spec.grip)
+      car.docking =
+        Math.abs(Math.sin(car.yaw)) > 0.93 &&
+        Math.abs(car.z - lane(car.x)) < 2.2 &&
+        distance > 0 &&
+        distance < stop + 0.8
+    }
+    const impact = drive(
+      car,
+      dt,
+      cmd.forward,
+      cmd.strafe,
+      !!(cmd.brake || cmd.dash),
+      (c) => this.arena.contact(c, this.world?.colliders ?? this.cars, this.world?.here.plan),
+      cmd.boost,
+      !!this.world,
+    )
+    if (car.docking && car.speed < 0.01 && this.world) {
+      car.docking = false
+      if (inBay(car)) {
+        this.world.garagePin = false
+        this.sound('loaded')
+        this.checkIn(car)
+        car.docked = true
+        this.notice('Parked   /   ' + car.model.name, '#74ffb9')
+      }
+    }
+    if (car.boosting && !boost) this.sound('boost')
+    if (car.gear > gear && gear > 0) this.sound('gear')
+    if (cmd.horn) this.honk(car)
+    if (!this.world && startX >= WEST.edge && car.x < WEST.edge)
+      this.notice('Route 9    /    Outbound', '#83f9ff')
+    if (startX < WEST.edge && car.x >= WEST.edge) this.notice(this.arena.name, '#83f9ff')
+    if (impact) {
+      this.events.push({ type: 'crash', hit: impact })
+      if (!impact.scrape) {
+        p.shake = Math.min(1.48, p.shake + impact.speed * 0.044)
+        this.sound('crash', impact.p)
+        if (impact.speed > 12) car.boosting = false
+      }
+    }
+    p.x = car.x
+    p.z = car.z
+    this.cameraHold = Math.max(0, this.cameraHold - dt)
+    if (!this.cameraHold) {
+      const delta = car.yaw - p.yaw
+      p.yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 8))
+      p.pitch = approach(p.pitch, 0, 5, dt)
+    }
+    for (const [i, gate] of gates.entries()) {
+      if (this.gates.has(i) || this.phase !== 'fight') continue
+      const before = gate.across ? startX - gate.x : startZ - gate.z
+      const after = gate.across ? p.x - gate.x : p.z - gate.z
+      const across = gate.across ? p.z - gate.z : p.x - gate.x
+      if (Math.abs(across) > 6.2 || before === after || before * after > 0) continue
+      this.gates.add(i)
+      const done = this.gates.size === gates.length
+      if (done) this.reward(gateReward)
+      this.notice(
+        done ? 'Circuit complete   +' + gateReward + ' CR' : 'Gate cleared   ' + this.gates.size + ' / 4',
+        '#72ffe4',
+      )
+      this.sound(done ? 'pickup' : 'loaded')
+    }
+    this.strikeWithCar(car)
+  }
+  private strikeWithCar(car: Car) {
+    // Include the horizontal motion of wrecks and the outer edge of a drift.
+    // A parked car and the trailing edge of a moving car cannot farm kills.
+    const speed = Math.hypot(car.speed, car.slip)
+    if (speed < 3 || car.air > 1.4) return
+    const remote = !car.occupied
+    for (const z of this.enemies) {
+      if (!z.hp || z.climb || Math.abs(z.y) > 0.3 || lift(z) > car.air + car.h || dist(z, car) > 4) continue
+      if (car.distance(z) > zRadius(z) + 0.04 || (this.ramDelay.get(z.id) ?? 0) > this.time) continue
+      const local = car.local(z)
+      const front = local.z * Math.sign(car.speed) < -0.28 && Math.abs(car.speed) >= 3
+      const side = local.x * Math.sign(car.slip) > car.w * 0.75 && Math.abs(car.slip) >= 3
+      if (!front && !side) continue
+      const c = Math.cos(car.yaw),
+        s = Math.sin(car.yaw)
+      const d = { x: (car.slip * c - car.speed * s) / speed, y: 0, z: (-car.speed * c - car.slip * s) / speed }
+      const force = front ? speed : Math.abs(car.slip)
+      this.damage(z, force * 17 * car.spec.mass, false, body(z), d, force * 1.5, true, 2.2, car)
+      this.ramDelay.set(z.id, this.time + 0.75)
+      const resistance = (isBoss(z.kind) ? 0.36 : z.hp ? 0.68 : 0.92) + 0.018 * car.tune.armor
+      if (remote && car.recoil) {
+        car.recoil.x *= resistance
+        car.recoil.z *= resistance
+      } else {
+        if (front) car.speed *= resistance
+        if (side) car.slip *= resistance
+        this.player.shake += 0.26
+      }
+      this.sound('crack', z)
+    }
+  }
+  private swingWeapon(weapon: Melee, dt: number, cmd: Input) {
+    const pressed = cmd.fire || cmd.aim
+    // Remember one fresh tap while drawing the weapon or finishing a swing.
+    // Holding the button repeats, but releasing it never queues an extra hit.
+    if (pressed && !this.swingHeld && (this.swapLeft || this.swing >= 0.83)) this.queuedSwing = cmd.aim
+    this.swingHeld = pressed
+    if (!this.swing) {
+      if (this.swapLeft || (!pressed && this.queuedSwing === undefined)) return
+      this.heavy = this.queuedSwing ?? cmd.aim
+      this.queuedSwing = undefined
+      this.struck = false
+      this.sound('swing')
+    }
+    this.swing += (dt * this.rate) / (weapon.interval * (this.heavy ? 1.55 : 1))
+    if (this.swing >= 0.38 && !this.struck) {
+      this.struck = true
+      const p = this.player,
+        d = direction(p.yaw, 0),
+        eye = this.eye
+      const targets = this.enemies
+        .filter((z) => {
+          if (!z.hp) return false
+          const b = body(z),
+            r = dist(z, p)
+          return (
+            r <= weapon.reach + zRadius(z) &&
+            Math.abs(b.y - eye.y - Math.sin(p.pitch) * r) < 1.34 &&
+            (z.x - p.x) * d.x + (z.z - p.z) * d.z > r * Math.cos(weapon.arc) - 0.13 &&
+            this.arena.visible(eye, b)
+          )
+        })
+        .sort((a, b) => dist(p, a) - dist(p, b))
+        .slice(0, weapon.targets)
+      const discharge = this.charged && this.heavy && targets.length > 0
+      for (const z of targets) {
+        const r = dist(z, p) || 1
+        const dir = { x: (z.x - p.x) / r, y: 0, z: (z.z - p.z) / r }
+        this.damage(
+          z,
+          weapon.damage * this.power * (this.heavy ? 1.95 : 1),
+          false,
+          body(z),
+          dir,
+          weapon.push * (this.heavy ? 1.65 : 1),
+          true,
+        )
+        if (!isBoss(z.kind)) z.stun = Math.max(z.stun, this.heavy ? 0.48 : 0.18)
+      }
+      if (discharge) {
+        const origin = body(targets[0])
+        if (weapon.kind === 'bat') {
+          this.effect(origin, 'sonic', 2.7)
+          this.sound('slam')
+          this.arc(targets[0], origin, weapon.color, 128, 5)
+          this.notice('Chain lightning', weapon.color)
+        } else {
+          this.explode(origin, 'fire', 5.8, 145)
+          this.notice('Firestorm', weapon.color)
+        }
+        // Spend after applying damage so a single swing cannot recharge itself.
+        this.meleeCharge = 0
+      }
+      if (targets.length) {
+        this.sound(weapon.kind === 'bat' ? 'crack' : 'chop')
+        p.shake += this.heavy ? 0.42 : 0.22
+      } else {
+        const wall = this.arena.trace(eye, this.direction, weapon.reach)
+        if (wall.axis >= 0) {
+          this.effect(along(eye, this.direction, wall.t), 'spark')
+          this.sound('rattle')
+        }
+      }
+    }
+    if (this.swing >= 1) this.swing = 0
   }
   private move(dt: number, cmd: Input) {
     const p = this.player
@@ -744,11 +1628,20 @@ export class Game {
       z = -Math.cos(p.yaw) * f - Math.sin(p.yaw) * r
     const sprint = cmd.sprint && !cmd.fire && !cmd.aim && length > 0.1
     p.sprint = approach(p.sprint, sprint ? 1 : 0, 12, dt)
-    p.aim = approach(p.aim, cmd.aim && !this.reloadLeft && !this.swapLeft ? 1 : 0, 18, dt)
+    p.aim = approach(
+      p.aim,
+      !this.melee && !this.vehicle && cmd.aim && !this.reloadLeft && !this.swapLeft ? 1 : 0,
+      18,
+      dt,
+    )
     p.invuln = Math.max(0, p.invuln - dt)
     p.dashCD = Math.max(0, p.dashCD - dt)
     p.shake = approach(p.shake, 0, 11, dt)
     p.kick = approach(p.kick, 0, 15, dt)
+    if (this.vehicle) {
+      p.sprint = 0
+      return this.driveCar(this.vehicle, dt, cmd)
+    }
     const route = (cmd.interact || cmd.dash) && this.route
     if (route) {
       this.trip = { ...route, from: { x: p.x, y: p.y, z: p.z }, elapsed: 0 }
@@ -775,8 +1668,9 @@ export class Game {
       this.sound('dash')
       if (this.count('pulse')) this.explode({ ...p, y: p.y + 0.8 }, 'pulse', 4.8, 155)
     }
-    const weight =
-      this.gun.id === 'buzz'
+    const weight = this.melee
+      ? 1
+      : this.gun.id === 'buzz'
         ? 1.14
         : ['gale', 'nova', 'rocket', 'swarm', 'void'].includes(this.gun.id)
           ? 0.86
@@ -804,6 +1698,8 @@ export class Game {
     this.flash = Math.max(0, this.flash - dt)
     this.hit = Math.max(0, this.hit - dt)
     this.swapLeft = Math.max(0, this.swapLeft - dt)
+    if (this.vehicle) return
+    if (this.melee) return this.swingWeapon(this.melee, dt, cmd)
     const cycle = (0.68 * g.interval) / this.rate
     if (g.pump && this.cooldown > cycle && this.cooldown - dt <= cycle) this.sound('pump')
     this.cooldown = Math.max(-dt, this.cooldown - dt)
@@ -887,7 +1783,7 @@ export class Game {
     }
     const pellets = g.pellets ?? 1
     const electric = g.id === 'arc' || g.id === 'storm'
-    const pierce = g.id === 'needle' || g.id === 'prism'
+    const pierce = g.id === 'needle' || g.id === 'prism' || g.id === 'volta'
     const finisher = g.id === 'magnum' && this.ammo.rounds === 0
     const sonic = g.id === 'echo' && this.ammo.rounds % 5 === 0
     for (let i = 0; i < pellets; i++) {
@@ -922,11 +1818,18 @@ export class Game {
             hit.head,
             at,
             dir,
-            pellets > 1 ? 1.9 : g.recoil * 2,
+            g.id === 'breach' ? 4.8 : pellets > 1 ? 1.9 : g.recoil * 2,
             true,
             g.id === 'ace' ? 3 : 2.2,
           )
-          if (electric) this.arc(hit.z, at, g)
+          if (g.id === 'coyote' && hit.head && this.ammo.stock > 0) {
+            this.ammo.rounds++
+            this.ammo.stock--
+            this.sound('rung')
+          }
+          if (g.id === 'breach') hit.z.burn = 2.7
+          if (g.id === 'volta' && index === 0 && this.ammo.rounds % 4 === 0) this.arc(hit.z, at, g.color, 67, 3)
+          if (electric) this.arc(hit.z, at, g.color, g.damage * 0.77, g.id === 'storm' ? 2 : 4)
           if (g.id === 'leech') p.hp = Math.min(p.max, p.hp + 3)
           if (g.id === 'ember') hit.z.burn = 2.8
           if (g.id === 'prism') hit.z.ice = 1.25
@@ -944,7 +1847,7 @@ export class Game {
         electric ||
         sonic ||
         finisher ||
-        ['frost', 'whiteout', 'leech', 'ember', 'comet'].includes(g.id)
+        ['frost', 'whiteout', 'leech', 'ember', 'comet', 'breach'].includes(g.id)
       this.events.push({
         type: 'ray',
         b: end,
@@ -954,10 +1857,10 @@ export class Game {
       })
     }
   }
-  private arc(first: Zombie, at: Vec, g: Gun) {
+  private arc(first: Zombie, at: Vec, color: string, damage: number, jumps: number) {
     let a = at
     const seen = new Set([first])
-    for (let i = 0; i < (g.id === 'storm' ? 2 : 4); i++) {
+    for (let i = 0; i < jumps; i++) {
       let found: Zombie | undefined,
         best = 5.6
       for (const z of this.enemies) {
@@ -969,14 +1872,14 @@ export class Game {
       if (!found) break
       const b = body(found)
       seen.add(found)
-      this.events.push({ type: 'ray', a, b, color: g.color, width: 0.038, arc: true })
-      this.damage(found, g.damage * this.power * 0.77, false, b, { x: 0, y: 0, z: 0 }, 0, false)
+      this.events.push({ type: 'ray', a, b, color, width: 0.038, arc: true })
+      this.damage(found, damage * this.power, false, b, { x: 0, y: 0, z: 0 }, 0, false)
       a = b
     }
   }
   private explode(
     at: Vec,
-    fx: 'pulse' | 'nova' | 'rocket' | 'void' | 'sonic' | 'ice',
+    fx: 'pulse' | 'nova' | 'rocket' | 'void' | 'sonic' | 'ice' | 'fire',
     radius: number,
     power: number,
   ) {
@@ -988,6 +1891,7 @@ export class Game {
       const b = body(z)
       const r = Math.hypot(b.x - at.x, b.y - at.y, b.z - at.z)
       if (r > radius || !this.arena.visible(at, b)) continue
+      if (fx === 'fire') z.burn = 3
       if (fx === 'ice') z.ice = 3
       if (fx === 'void' || fx === 'sonic') z.stun = isBoss(z.kind) ? 0.15 : 0.8
       const d = { x: (b.x - at.x) / (r || 1), y: 0, z: (b.z - at.z) / (r || 1) }
@@ -1036,7 +1940,12 @@ export class Game {
       orb.y += t * v.y
       orb.z += t * v.z
       if (stop && orb.type === 'razor' && orb.bounces > 0) {
-        if (collision.axis === 0) v.x *= -1
+        if (collision.normal) {
+          const n = collision.normal
+          const hit = 2 * (v.x * n.x + v.z * n.z)
+          v.x -= hit * n.x
+          v.z -= hit * n.z
+        } else if (collision.axis === 0) v.x *= -1
         else if (collision.axis === 1) v.y *= -1
         else v.z *= -1
         orb.x += v.x * 0.001
@@ -1068,6 +1977,7 @@ export class Game {
     push: number,
     show: boolean,
     critFactor = 2.2,
+    roadkill?: Car,
   ) {
     if (z.hp <= 0) return
     const shell = plated(z)
@@ -1111,7 +2021,28 @@ export class Game {
     z.hp = 0
     z.lastCrit = crit
     z.death = 0.001
+    if (roadkill) {
+      const car = roadkill
+      const a = (z.tumble = launch(z, car, d))
+      car.blood = 1
+      z.wind = z.anim = z.rush = z.leap = 0
+      this.events.push({
+        type: 'roadkill',
+        p: point,
+        direction: d,
+        speed: Math.hypot(car.speed, car.slip),
+        side: a.side,
+        bounce: false,
+        remote: !car.occupied,
+      })
+    }
     this.kills++
+    if (this.race) {
+      this.score += this.race.award(z.kind === 'brute' ? 150 : 90, 'ROADKILL', '#ffba72')
+      this.sound('crack')
+      this.effect(body(z), 'down', undefined, z.y)
+      return
+    }
     if (crit) this.headshots++
     this.chain++
     this.bestChain = Math.max(this.chain, this.bestChain)
@@ -1119,10 +2050,18 @@ export class Game {
     const value = Math.round(
       INFECTION[z.kind].points * (crit ? 1.5 : 1) * this.multiplier * this.difficulty.score,
     )
-    const credits = killReward(z.kind, crit)
+    const credits = killReward(z.kind, crit) + (this.world ? (roadkill ? 14 : 9) : 0)
     const bonus = streakBonus(this.chain)
     if (bonus) this.notice(this.chain + ' streak   +' + bonus + ' CR', '#ffce71')
+    if (!this.charged && ++this.meleeCharge === killsToCharge) {
+      this.notice('Melee charged   /   Heavy hit ready', '#6fffee')
+      this.sound('pickup')
+    }
     this.reward(credits + bonus)
+    this.income(
+      credits + bonus,
+      roadkill ? (roadkill.occupied ? 'Roadkill' : 'Wreck kill') : crit ? 'Headshot' : 'Zombie kill',
+    )
     this.score += value
     this.player.hp = Math.min(this.player.max, this.player.hp + 2 * this.count('heart'))
     this.events.push({ type: 'points', value, credits, crit, p: head(z) })
@@ -1134,7 +2073,9 @@ export class Game {
   private hurt(damage: number, from: Pt) {
     const p = this.player
     if (p.invuln > 0 || p.hp <= 0) return
-    const incoming = Math.round(damage * this.difficulty.damage)
+    const incoming = Math.round(
+      damage * this.difficulty.damage * (this.vehicle ? 0.62 - 0.086 * this.vehicle.tune.armor : 1),
+    )
     const absorbed = Math.min(p.armor, incoming)
     p.armor -= absorbed
     p.hp = Math.max(0, p.hp - incoming + absorbed)
@@ -1144,7 +2085,7 @@ export class Game {
     this.sound('hurt')
     if (!p.hp) {
       this.phase = 'lost'
-      this.shop = new Shop()
+      this.shop = new Shop(this.world?.career)
       this.slot = this.previous = STARTER
       this.sound('lost')
     }
@@ -1367,14 +2308,49 @@ export class Game {
         break
     }
   }
+  private fall(z: Zombie, dt: number) {
+    if (!tumble(z, dt, this.arena)) return
+    const a = z.tumble!
+    const speed = Math.hypot(a.dx, a.dz)
+    const f = Math.max(1, speed)
+    this.events.push({
+      type: 'roadkill',
+      p: { x: z.x, y: z.y + 0.15, z: z.z },
+      direction: { x: a.dx / f, y: 0, z: a.dz / f },
+      speed,
+      side: a.side,
+      bounce: true,
+    })
+    if (a.bounces === 1 && dist(z, this.player) < 14) this.sound('hit', z)
+  }
   private ai(z: Zombie, dt: number) {
     z.hit = Math.max(0, z.hit - dt)
     if (z.hp <= 0) {
-      z.death += dt
+      this.fall(z, dt)
       return
     }
-    const p = this.player,
-      r = Math.hypot(dist(p, z), p.y - z.y),
+    // An outrun enemy can rejoin the pack ahead beyond the fog. Preserve
+    // its health, identity and wave credit. Never respawn a dead enemy.
+    const p = this.player
+    if (
+      !this.world &&
+      this.time >= this.ambushReady &&
+      dist(p, z) > 125 &&
+      !z.wind &&
+      !z.climb &&
+      !z.leap &&
+      !z.rush
+    ) {
+      if (mileage(p.x) > 40) {
+        Object.assign(z, this.roadSpawn(), { pushX: 0, pushZ: 0 })
+        this.ambushReady = this.time + 0.48
+      } else if (mileage(z.x) > 94) {
+        const x = WEST.edge - 78
+        Object.assign(z, { x, z: lane(x), pushX: 0, pushZ: 0 })
+        this.ambushReady = this.time + 0.48
+      }
+    }
+    const r = Math.hypot(this.vehicle ? this.vehicle.distance(z) : dist(p, z), p.y - z.y),
       boss = isBoss(z.kind),
       rad = zRadius(z)
     z.frenzy = Math.max(0, z.frenzy - dt)
@@ -1435,7 +2411,14 @@ export class Game {
     }
     const near = r < 1.17 * z.size + 0.24
     const sees = this.arena.clear(z, p, 0, 1.35)
-    const target = near && sees ? p : (rad > 0.39 ? this.bigFlow : this.flow).target(z, p)
+    const target: Pt & { climb?: Zombie['climb'] } =
+      near && sees
+        ? p
+        : this.world && p.x < WEST.edge && z.x < WEST.edge
+          ? this.vehicle && Math.abs(this.vehicle.speed) > 6
+            ? p
+            : this.world.navigation.target(z, p, this.arena)
+          : (rad > 0.39 ? this.bigFlow : this.flow).target(z, p)
     if ('climb' in target && target.climb && dist(z, target) < 0.55) {
       z.climb = { ...target.climb, from: { x: z.x, y: z.y, z: z.z }, elapsed: 0 }
       z.pushX = z.pushZ = 0
@@ -1552,6 +2535,12 @@ export class Game {
         this.arena.slide(a, dx, dz, ra)
         this.arena.slide(b, -dx, -dz, zRadius(b))
       }
+      if (this.vehicle) {
+        const next = { x: a.x, y: a.y, z: a.z }
+        this.vehicle.separate(next, ra)
+        if (next.x !== a.x || next.z !== a.z) this.arena.slide(a, next.x - a.x, next.z - a.z, ra)
+        continue
+      }
       const r = dist(a, p),
         spacing = ra + 0.53
       if (!p.dash && !this.trip && Math.abs(a.y - p.y) < 1.15 && r < spacing) {
@@ -1589,11 +2578,66 @@ export class Game {
     if (this.phase !== 'fight' && this.phase !== 'cleared') return
     this.time += dt
     this.waveTime += dt
+    if (this.vehicle?.blood) this.vehicle.blood = Math.max(0, this.vehicle.blood - dt * 0.68)
+    if (this.ramDelay.size > 45)
+      for (const [id, expiry] of this.ramDelay) if (expiry < this.time) this.ramDelay.delete(id)
+    if (this.race) return this.raceTick(dt, input, this.race)
     for (const door of this.panels)
       if (door.update(dt, this.player, this.enemies))
         this.sound('door', { x: door.x, y: door.bottom, z: door.z })
-    if (input.interact) this.search()
+    const w = this.world
+    const contact = (c: Car) => this.arena.contact(c, w?.colliders ?? this.cars, w?.here.plan)
+    for (const car of this.cars) {
+      if (car.occupied) continue
+      if (car.recoil) {
+        if (coast(car, dt, contact, this.secondaryImpact)) {
+          this.flow.refresh()
+          this.bigFlow.refresh()
+          w?.navigation.reset()
+        }
+      } else if (car.damage.time < 1) car.damage.update(dt)
+    }
+    if (w) {
+      const passed = w.traffic.tick(
+        dt,
+        w.index,
+        this.player,
+        this.vehicle,
+        this.cars,
+        contact,
+        this.secondaryImpact,
+      )
+      if (passed && w.job?.kind !== 'race') {
+        this.reward(12)
+        this.income(12, 'Close pass')
+        this.sound('bolt')
+      }
+      w.refresh()
+      if (w.job?.kind === 'race' && w.job.elapsed < 0) input = { ...idle(), brake: true }
+    }
+    if (input.interact) {
+      const car = this.vehicle ?? (!this.nearbyCase && !this.terminal ? this.nearbyCar : undefined)
+      if (car) {
+        this.useCar(car)
+        input = { ...input, interact: false, fire: false, aim: false, dash: false }
+      } else this.search()
+    }
     this.move(dt, input)
+    if (w) {
+      for (const car of w.colliders) if (car.recoil && dist(car, this.player) < 84) this.strikeWithCar(car)
+      const payout = w.drift.tick(
+        dt,
+        w.job?.kind === 'race' ? undefined : this.vehicle,
+        !!(input.brake || input.dash),
+      )
+      if (payout) {
+        this.reward(payout)
+        this.income(payout, 'Drift')
+        this.sound('pickup')
+      }
+      this.travel(w)
+      this.contracts(w, dt)
+    }
     this.shoot(dt, input)
     this.streakTime = Math.max(0, this.streakTime - dt)
     if (!this.streakTime) this.chain = 0
@@ -1601,14 +2645,16 @@ export class Game {
     this.shockwaves(dt)
     if (!this.player.hp) return
     this.loot(dt)
-    this.flow.update(this.trip?.to ?? this.player)
-    this.bigFlow.update(this.trip?.to ?? this.player)
+    if (this.enemies.length) {
+      this.flow.update(this.trip?.to ?? this.player)
+      if (this.enemies.some((z) => zRadius(z) > 0.39)) this.bigFlow.update(this.trip?.to ?? this.player)
+    }
     for (const z of this.enemies) {
       this.ai(z, dt)
       if (!this.player.hp) return
     }
     this.separate()
-    this.enemies = this.enemies.filter((z) => z.death < 1.55)
+    this.enemies = this.enemies.filter((z) => z.death < lifetime(z))
     if (this.phase === 'cleared') {
       this.clearTime = Math.max(0, this.clearTime - dt)
       if (!this.clearTime && !this.onBreak) {
@@ -1631,6 +2677,6 @@ export class Game {
       if (nearest) this.sound('growl', nearest)
       this.roar = 1.6 + this.rand() * 2.1
     }
-    if (!this.left) this.clearWave()
+    if (!this.world && !this.left) this.clearWave()
   }
 }

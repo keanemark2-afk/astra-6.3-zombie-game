@@ -220,7 +220,7 @@ function shop(scene: T.Scene, b: Building, s: Shapes, t: Shapes) {
     s.at(a.x, 0, a.z, a.yaw, () => t.at(a.x, 0, a.z, a.yaw, () => fixture(s, t, b, random)))
 }
 
-function suitcase(scene: T.Scene, site: CaseSite) {
+export function suitcase(scene: T.Object3D, site: CaseSite) {
   const root = new T.Group(),
     s = new Shapes(),
     lid = new Shapes(),

@@ -1,3 +1,9 @@
+import { bay, inBay } from './career'
+import { halfRoute, bypass, crossStreets, tunnel, prize } from './county'
+import { killsToCharge } from './melee'
+import { chargeLimit, feverDuration } from './overdrive'
+import { lane, districtAt, mileage } from './highway'
+import { gates, gateReward } from './driving'
 import { STORE } from './shop'
 import { insideBuilding, streetName } from './district'
 import { Z } from './arena'
@@ -5,9 +11,9 @@ import { deckAt, towerAt, levelNames, top } from './heights'
 import { motelArea, storey } from './motel'
 import { insideVenue, venueName, VAULT, WEST } from './west'
 import * as T from 'three'
-import { bossWave, isBoss, INFECTION, SHIFT_LENGTH } from './content'
+import { bossWave, GUNS, isBoss, INFECTION, SHIFT_LENGTH } from './content'
 import { Game, type GameEvent, head } from './game'
-import { clamp, dist, TAU, type Vec } from './math'
+import { clamp, dist, TAU, rng, type Vec } from './math'
 const cream = '#fff4de',
   grey = '#dfdbd0',
   teal = '#55f4db',
@@ -65,6 +71,7 @@ export class Hud {
   }
   reset(intro: boolean) {
     this.intro = intro
+    this.spray = undefined
     this.warning = []
     this.labels = []
     this.note.life = 0
@@ -137,7 +144,7 @@ export class Hud {
     for (const warn of this.warning) {
       c.save()
       c.translate(w / 2, h / 2)
-      c.rotate(warn.angle + p.yaw)
+      c.rotate(warn.angle + g.cameraYaw)
       c.globalAlpha = clamp(warn.life * 2, 0, 1)
       const r = Math.min(w, h) * 0.218
       c.strokeStyle = '#ff3924'
@@ -166,7 +173,7 @@ export class Hud {
     c.shadowColor = '#03121a'
     c.shadowBlur = 2
     const space = 5 + p.kick * 7 + Math.min(19, g.gun.spread * 105) * (1 - p.aim * 0.8) + p.move * 3
-    if (!g.reloadLeft && !(g.gun.id === 'needle' && p.aim > 0.82)) {
+    if (!g.vehicle && !g.melee && !g.reloadLeft && !(g.gun.id === 'needle' && p.aim > 0.82)) {
       for (let j = 0; j < 4; j++) {
         c.rotate(Math.PI * 0.5)
         this.line(space - 1, 0, space + 8, 0, 'rgba(4,12,15,.75)', 3.66)
@@ -174,7 +181,7 @@ export class Hud {
       }
     }
     c.beginPath()
-    c.arc(0, 0, 2.1, 0, TAU)
+    if (!g.vehicle) c.arc(0, 0, 2.1, 0, TAU)
     c.fillStyle = cream
     c.fill()
     if (g.hit > 0) {
@@ -212,11 +219,11 @@ export class Hud {
         'center',
         700,
       )
-    } else if (!g.ammo.rounds && !g.ammo.stock)
+    } else if (!g.vehicle && !g.melee && !g.ammo.rounds && !g.ammo.stock)
       this.text('EMPTY   /   SWITCH WEAPON', 0, 45, 18, gold, 'center')
-    else if (g.ammo.rounds <= g.gun.capacity * 0.2 && g.ammo.stock)
+    else if (!g.vehicle && !g.melee && g.ammo.rounds <= g.gun.capacity * 0.2 && g.ammo.stock)
       this.text('LOW AMMO', 0, 45, 16, gold, 'center')
-    if (this.note.life > 0) {
+    if (this.note.life > 0 && !(g.world?.job?.kind === 'race' && g.world.job.elapsed < 0.8)) {
       c.globalAlpha = Math.min(this.note.life * 3, 1)
       this.text(
         this.note.text.toUpperCase(),
@@ -260,21 +267,82 @@ export class Hud {
     c.lineTo(0, 3)
     c.lineTo(4, 5)
     c.fill()
-    c.rotate(p.yaw)
+    c.rotate(g.cameraYaw)
+    c.save()
+    c.beginPath()
+    c.arc(0, 0, 53, 0, TAU)
+    c.clip()
+    c.scale(2.52, 2.52)
+    c.translate(-p.x, -p.z)
+    c.beginPath()
+    if (p.x < WEST.edge + 23) {
+      if (g.world) {
+        for (const d of crossStreets) this.rect(WEST.edge - d - 6, -77, 12, 174, '#496676')
+        for (const k of [-1, 1]) this.rect(WEST.edge - 1440, 10 + k * bypass - 6, 1344, 12, '#496676')
+        for (const box of g.world.here.plan.boxes)
+          this.rect(box.x - box.w / 2, box.z - box.d / 2, box.w, box.d, '#7c99a4')
+      }
+      for (let x = p.x - 26; x <= Math.min(p.x + 25, WEST.edge); x++) c.lineTo(x, lane(x))
+      c.lineWidth = 17.8
+      c.strokeStyle = '#507a8a83'
+      c.stroke()
+      c.lineWidth = 0.55
+      c.strokeStyle = gold
+      c.stroke()
+      c.beginPath()
+    }
+    c.roundRect(-83, -11, 34, 76, 12)
+    c.lineWidth = 10.6
+    c.strokeStyle = '#badfff21'
+    c.stroke()
+    c.lineWidth = 0.28
+    c.strokeStyle = '#edca7d99'
+    c.stroke()
+    for (const [i, gate] of gates.entries()) {
+      const w = gate.across ? 0.45 : 6.3,
+        d = gate.across ? 6.3 : 0.45
+      this.rect(gate.x - w, gate.z - d, w * 2, d * 2, g.gates.has(i) ? '#408276' : teal)
+    }
+    const world = g.world
+    if (world) {
+      this.rect(bay.x - 7, bay.z - 3, 14, 6, '#ffa122aa')
+      this.rect(bay.x - 6, bay.z - 2, 12, 4, '#132640')
+      if (world.job?.kind === 'delivery' && world.job.region === world.index) {
+        const { x, z } = world.job.target
+        this.rect(x - 4, z - 4, 8, 8, '#ffd023cc')
+      }
+    }
+    const rivals = world?.job?.kind === 'race' ? world.job.rivals.map((r) => r.car) : []
+    for (const car of world ? [...g.cars, ...world.traffic.nearby, ...rivals] : g.cars) {
+      if (car.occupied || dist(car, p) > 24) continue
+      c.save()
+      c.translate(car.x, car.z)
+      c.rotate(-car.yaw)
+      this.rect(
+        -1,
+        -2.2,
+        2,
+        4.4,
+        rivals.includes(car) ? (rivals.indexOf(car) ? '#ff42ae' : gold) : car.speed ? teal : '#c5bee6',
+      )
+      this.rect(-0.78, -1.3, 1.56, 0.85, '#162138')
+      c.restore()
+    }
+    c.restore()
     for (const box of g.caches) {
       if (box.openedAt !== undefined || Math.abs(box.y - p.y) > 1.5 || dist(box, p) > 19.5) continue
       c.save()
       c.translate((box.x - p.x) * 2.52, (box.z - p.z) * 2.52)
-      c.rotate(-p.yaw)
+      c.rotate(-g.cameraYaw)
       this.rect(-4, -3, 8, 6, '#0a253b')
       this.rect(-3, -2, 6, 4, '#84deff')
       c.restore()
     }
-    if (g.vaultActive && !g.vaultTime) {
+    if (p.x >= WEST.edge && g.vaultActive && !g.vaultTime) {
       const scale = Math.min(2.52, 48 / dist(VAULT, p))
       c.save()
       c.translate((VAULT.x - p.x) * scale, (VAULT.z - p.z) * scale)
-      c.rotate(Math.PI / 4 - p.yaw)
+      c.rotate(Math.PI / 4 - g.cameraYaw)
       this.rect(-6, -6, 12, 12, '#09232c')
       this.rect(-5, -5, 10, 10, mint)
       this.rect(-2.5, -2.5, 5, 5, '#09232c')
@@ -286,7 +354,7 @@ export class Hud {
       const scale = Math.min(2.52, 48 / Math.hypot(dx, dz))
       c.save()
       c.translate(dx * scale, dz * scale)
-      c.rotate(-p.yaw)
+      c.rotate(-g.cameraYaw)
       this.rect(-6, -6, 12, 12, gold)
       this.text('$', 0, 0, 13, '#132028', 'center', 900)
       c.restore()
@@ -320,7 +388,7 @@ export class Hud {
       if (Math.abs(z.y - p.y) > 1.9) {
         c.save()
         c.translate((z.x - p.x) * scale, (z.z - p.z) * scale)
-        c.rotate(-p.yaw)
+        c.rotate(-g.cameraYaw)
         const sign = z.y > p.y ? 1 : -1
         c.beginPath()
         c.moveTo(0, -4 * sign)
@@ -351,20 +419,63 @@ export class Hud {
     c.translate(padX, padY)
     c.transform(1, 0, -0.21, 1, 0, 0)
     for (let j = 0; j < 3; j++) this.rect(8 + j * 9, 1, 6, 31, red)
-    this.text('WAVE ' + pad(g.wave), 43, 15, 35, cream, 'left', 900)
-    if (!g.endless) this.text('/ ' + pad(SHIFT_LENGTH), 165, 18, 22, grey, 'left', 700)
+    this.text(
+      g.world
+        ? g.world.job?.kind === 'race'
+          ? 'RACING'
+          : g.world.job
+            ? 'ON JOB'
+            : 'FREE ROAM'
+        : 'WAVE ' + pad(g.wave),
+      43,
+      15,
+      35,
+      cream,
+      'left',
+      900,
+    )
+    if (!g.endless && !g.world) this.text('/ ' + pad(SHIFT_LENGTH), 165, 18, 22, grey, 'left', 700)
     c.restore()
     c.save()
     c.translate(padX, padY + 44)
     c.fillStyle = cream
     c.fill(skull, 'evenodd')
-    this.text(g.left + ' LEFT', 29, 10, 18, cream, 'left', 800)
+    this.text(
+      g.world?.job?.kind === 'race'
+        ? Math.max(g.world.job.elapsed, 0).toFixed(2) +
+            ' S   /   ' +
+            Math.ceil(Math.max(0, g.world.job.course.length - g.world.job.meters)) +
+            ' M LEFT'
+        : g.world
+          ? g.world.looted.size + ' / 6   SUPPLY STOPS'
+          : g.left + ' LEFT',
+      29,
+      10,
+      18,
+      cream,
+      'left',
+      800,
+    )
     c.restore()
     c.save()
     c.translate(wx - padX, padY)
     this.text(pad(g.score, 6), 0, 16, 39, cream, 'right', 900, true)
     this.text('S C O R E', 0, 53, 15, grey, 'right', 800)
     this.text(g.shop.credits + ' CR', 0, 82, 21, gold, 'right', 900)
+    const income = g.world?.income
+    if (income && income.until > g.time) {
+      const dy = !g.vehicle && (g.meleeCharge || g.melee) ? 150 : 112
+      c.globalAlpha = clamp((income.until - g.time) * 3, 0, 1)
+      this.text(income.text.toUpperCase() + '  +' + income.amount + ' CR', 0, dy, 19, mint, 'right', 900, true)
+      c.globalAlpha = 1
+    }
+    if (!g.vehicle && (g.meleeCharge || g.melee)) {
+      const color = g.charged ? (g.melee?.color ?? teal) : grey
+      const label = g.charged ? (g.melee ? 'HEAVY READY' : 'MELEE READY') : 'MELEE'
+      this.text(label, 0, 110, 16, color, 'right', 900)
+      for (let i = 0; i < killsToCharge; i++)
+        this.rect(-86 + i * 18, 124, 15, 4, i < g.meleeCharge ? color : '#ffffff47')
+    }
     if (g.chain >= 2) {
       this.text(
         g.chain + '  STREAK   ×' + Number(g.multiplier.toFixed(2)),
@@ -415,16 +526,84 @@ export class Hud {
     }
     c.save()
     c.translate(wx < 780 ? 116 : 135, -46)
-    const dc = p.dashCD > 0 ? '#8da5ae' : teal
-    c.fillStyle = dc
-    c.fill(dash)
-    if (wx >= 780) this.text(p.dashCD > 0 ? p.dashCD.toFixed(1) + 's' : 'DASH', 30, 10, 16, dc)
-    this.rect(0, 25, (wx < 780 ? 27 : 71) * (1 - p.dashCD / g.dashTime), 2, teal)
+    if (!g.vehicle) {
+      const dc = p.dashCD > 0 ? '#8da5ae' : teal
+      c.fillStyle = dc
+      c.fill(dash)
+      if (wx >= 780) this.text(p.dashCD > 0 ? p.dashCD.toFixed(1) + 's' : 'DASH', 30, 10, 16, dc)
+      this.rect(0, 25, (wx < 780 ? 27 : 71) * (1 - p.dashCD / g.dashTime), 2, teal)
+    } else {
+      const remaining = Math.max(0, g.pulseReady - g.time)
+      this.text(
+        remaining ? 'SONIC  ' + remaining.toFixed(1) + 's' : 'SONIC READY',
+        0,
+        5,
+        17,
+        remaining ? grey : teal,
+      )
+    }
     c.restore()
     c.restore()
     c.save()
     c.translate(wx - padX, bottom)
     if (touch) c.scale(0.78, 0.78)
+    if (g.vehicle) {
+      const car = g.vehicle
+      const rpm = clamp(car.revs + 0.08 - car.shift, 0, 1)
+      c.transform(1, 0, -0.13, 1, -13, 0)
+      const boost = car.boosting ? '#83fbff' : teal
+      this.text(car.model.name.toUpperCase(), 0, -98, 21, cream, 'right', 900)
+      if (car.damage.wear > 0.006) {
+        const n = car.damage.condition
+        this.text('BODY  ' + n + '%', 0, -150, 17, n < 45 ? red : gold, 'right')
+        if (g.world && !g.world.job && n < 60) this.text('GARAGE   /   FREE REPAIR', 0, -173, 16, teal, 'right')
+      }
+      this.text('BOOST', -142, -120, 15, boost, 'right', 900)
+      this.rect(-134, -124, 134, 8, '#09202beb')
+      this.rect(-134, -124, 134 * car.boost, 8, boost)
+      this.text(pad(Math.round(Math.abs(car.speed) * 3.6), 3), -53, -52, 72, cream, 'right', 900)
+      this.text('KM/H', 0, -38, 17, grey, 'right', 800)
+      this.rect(-36, -78, 36, 23, car.braking ? red : teal)
+      this.text(
+        car.gear < 0 ? 'R' : Math.abs(car.speed) < 0.25 ? 'N' : 'D' + car.gear,
+        -18,
+        -67,
+        18,
+        '#0b1925',
+        'center',
+        900,
+      )
+      for (let j = 0; j < 22; j++)
+        this.rect(-176 + j * 8, -13, 6, 11, j / 22 > rpm ? '#ffffff45' : j > 17 ? red : teal)
+      c.restore()
+      return
+    }
+    if (g.melee) {
+      const weapon = g.melee
+      this.text(weapon.name.toUpperCase(), 0, -67, 37, cream, 'right', 900, true)
+      this.text(
+        g.swing
+          ? g.heavy
+            ? 'HEAVY SWING'
+            : 'SWING'
+          : g.charged
+            ? weapon.kind === 'bat'
+              ? 'CHAIN LIGHTNING'
+              : 'FIRESTORM'
+            : weapon.kind === 'bat'
+              ? 'WIDE SWEEP'
+              : 'CLEAVE',
+        0,
+        -32,
+        18,
+        weapon.color,
+        'right',
+      )
+      this.rect(-166, -10, 166, 9, '#ffffff52')
+      this.rect(-166, -10, 166 * (g.swing || 1), 9, weapon.color)
+      c.restore()
+      return
+    }
     const { rounds, stock } = g.ammo
     const a = rounds <= g.gun.capacity * 0.2 ? gold : cream
     const reserve = stock === Infinity ? '∞' : String(stock)
@@ -446,6 +625,302 @@ export class Hud {
     }
     c.restore()
   }
+  private overdrive(g: Game, w: number, h: number, touch: boolean, padInput: boolean) {
+    const r = g.race!,
+      car = g.vehicle!,
+      c = this.ctx
+    const edge = w < 700 ? 19 : 36,
+      mid = w / 2
+    const y = h < 550 ? 34 : 48
+    const accent = r.fever ? '#75fffb' : gold
+    const timer = r.seconds < 10 ? '#ff683f' : cream
+    if (r.fever) {
+      c.save()
+      c.globalAlpha = 0.32
+      c.strokeStyle = teal
+      c.lineWidth = 9
+      c.strokeRect(0, 0, w, h)
+      c.restore()
+    }
+    this.text('OVERDRIVE', edge, y - 3, w < 700 ? 27 : 34, teal, 'left', 900, true)
+    this.text(((mileage(car.x) - 5) / 1000).toFixed(2) + ' KM', edge, y + 26, 18, cream)
+    this.text(pad(g.score, 6), w - edge, y, 39, cream, 'right', 900, true)
+    this.text('BEST  ' + pad(g.raceBest, 6), w - edge, y + 29, 17, gold, 'right')
+    this.rect(mid - 70, y - 28, 140, 57, '#031421e0')
+    this.rect(mid - 70, y + 26, 140 * Math.min(1, r.seconds / 60), 4, timer)
+    this.text(r.seconds.toFixed(1) + ' S', mid, y, 42, timer, 'center', 900, true)
+    if (r.flash) {
+      c.save()
+      c.globalAlpha = Math.min(1, r.flash * 4)
+      this.text(r.message, mid, y + 62, 30 + Math.max(0, r.flash - 0.65) * 32, r.tint, 'center', 900, true)
+      c.restore()
+    }
+    const bottom = touch ? h - 32 : h - 55
+    const x = touch ? mid : edge + 97
+    this.text('×' + r.multiplier, x - 93, bottom - 42, 47, accent, 'left', 900, true)
+    this.text(r.fever ? 'OVERDRIVE' : r.chain + ' CHAIN', x + 90, bottom - 52, 22, accent, 'right', 900, true)
+    for (let i = 0; i < chargeLimit; i++) {
+      const q = r.fever ? r.fever / feverDuration : r.charge / chargeLimit
+      this.rect(x - 90 + i * 15, bottom - 12, 12, 11, i / chargeLimit < q ? accent : '#ffffff42')
+    }
+    this.rect(x - 14, bottom - 32, 104, 3, '#ffffff42')
+    this.rect(x - 14, bottom - 32, (104 * r.comboTime) / 3.5, 3, cream)
+    const speedX = touch ? w - edge : w - edge - 2,
+      speedY = touch ? y + 68 : bottom - 38
+    this.text(Math.round(car.speed * 3.6) + ' KM/H', speedX, speedY, touch ? 23 : 36, cream, 'right', 900, true)
+    this.text('BOOST', speedX - 109, speedY + 27, 15, teal, 'right')
+    this.rect(speedX - 102, speedY + 23, 102, 8, '#ffffff45')
+    this.rect(speedX - 102, speedY + 23, 102 * car.boost, 8, teal)
+    if (!touch) {
+      const hint = padInput
+        ? 'L   CHANGE LANE      A   BOOST      B   BRAKE      Y   CAM'
+        : 'A / D   CHANGE LANE      SHIFT   BOOST      SPACE   BRAKE      V   CAM'
+      this.text(hint, mid, h - 26, w < 800 ? 14 : 18, cream, 'center')
+    }
+    if (this.note.life > 0) {
+      this.text(this.note.text.toUpperCase(), mid, h * 0.73, 22, cream, 'center')
+    } else if (g.time < 7 || r.fever > 3.6) {
+      const hint = r.fever
+        ? 'DOUBLE POINTS   /   FREE BOOST'
+        : g.time < 3.6
+          ? touch
+            ? 'SWIPE THE STICK TO CHANGE LANES'
+            : padInput
+              ? 'LEFT STICK TO CHANGE LANES'
+              : 'TAP A OR D TO CHANGE LANES'
+          : 'BOOST THROUGH RED BARRIERS'
+      const row = touch || w < 810 ? h * 0.29 : bottom - 39
+      this.rect(mid - 157, row - 17, 314, 34, '#071722dc')
+      this.text(hint, mid, row, 20, r.fever ? teal : cream, 'center', 900, true)
+    }
+  }
+  private crash(g: Game, w: number, h: number) {
+    const car = g.vehicle
+    if (!car || g.race) return
+    const d = car.damage,
+      c = this.ctx
+    if (d.jolt > 0.06) {
+      c.save()
+      const edge = c.createRadialGradient(0.5 * w, 0.44 * h, 0.23 * h, 0.5 * w, 0.44 * h, 0.61 * w)
+      edge.addColorStop(0, 'rgba(255,160,81,0)')
+      edge.addColorStop(1, 'rgba(255,146,42,.9)')
+      c.fillStyle = edge
+      c.globalAlpha = d.jolt * 0.7
+      c.fillRect(0, 0, w, h)
+      c.restore()
+    }
+    if (!g.cockpit || g.rearView || d.front < 0.18) return
+    const seed = rng(2336)
+    c.save()
+    const x = (d.right > d.left ? 0.88 : 0.12) * w,
+      y = h * 0.22
+    const size = Math.min(w, h * 1.73) * clamp(d.front * 0.34, 0.073, 0.29)
+    c.translate(x, y)
+    c.strokeStyle = '#b8dbed'
+    c.lineWidth = 0.91
+    c.globalAlpha = 0.56
+    for (let i = 0; i < 16; i++) {
+      let dx = 0,
+        dy = 0
+      const a = (i * TAU) / 16
+      const length = size * (0.35 + seed() * 0.65)
+      c.beginPath()
+      c.moveTo(0, 0)
+      for (let j = 0; j < 9; j++) {
+        const t = a + (seed() - 0.5) * 0.69
+        dx += Math.cos(t) * length * 0.115
+        dy += Math.sin(t) * length * 0.115
+        c.lineTo(dx, dy)
+        if (seed() < 0.32) {
+          c.lineTo(dx + Math.cos(t + 0.87) * length * 0.132, dy + Math.sin(t + 0.87) * length * 0.132)
+          c.moveTo(dx, dy)
+        }
+      }
+      c.stroke()
+    }
+    c.restore()
+  }
+  private spray?: { id: number; time: number; side: number }
+  private windshield(g: Game, w: number, h: number, motion: boolean) {
+    if (!this.spray || !g.vehicle || g.rearView) return
+    const { time, side, id } = this.spray
+    const t = g.time - time
+    if (t > 1.13) return
+    const c = this.ctx,
+      gen = rng(id * 397 + 121)
+    const size = Math.min(w, h * 1.6),
+      fade = clamp((1.13 - t) * 1.66, 0, 1)
+    const cockpit = g.cockpit
+    c.save()
+    c.translate(w * 0.5, h * 0.5)
+    c.scale(size, size)
+    // Keep a clear sight line in the middle. Small rivulets run down
+    // the windshield, while the chase camera gets a lighter edge spray.
+    for (let j = 0; j < (cockpit ? 8 : 5); j++) {
+      const slope = gen() * 1.32 - 1.11
+      const x = (j % 3 ? -side : side) * ((cockpit ? 0.19 : 0.29) + gen() * 0.25)
+      const y = ((gen() * 0.72 - 0.35) * h) / size
+      const sc = (0.68 + gen() * 0.59) * (cockpit ? 1 : 0.8)
+      const count = 13 + gen() * 29
+      for (let i = 0; i < count; i++) {
+        const a = gen() * TAU,
+          radius = gen() ** 2
+        const r = sc * (i ? 0.0013 + gen() ** 4 * 0.006 : 0.016) * (1 - 0.63 * radius)
+        const dx = Math.cos(a) * radius * 0.103
+        const dy = Math.sin(a) * radius * 0.053
+        const flow = motion ? Math.pow(t, 1.7) * r * 3.6 : 0
+        c.globalAlpha = fade * (0.48 + gen() * 0.36)
+        c.fillStyle = ['#820c12', '#aa1016', '#620619', '#5d0207'][i % 4]
+        c.beginPath()
+        c.ellipse(x + dx, y + dy + slope * dx + flow, r * 1.28, r + flow * 0.32, slope, 0, TAU)
+        c.fill()
+      }
+    }
+    c.restore()
+  }
+  private motorClub(g: Game, W: number, H: number, touch: boolean, pad: boolean) {
+    const w = g.world!,
+      j = w.job,
+      c = this.ctx,
+      mid = W * 0.5
+    const tight = W < 780
+    const y = touch ? (W < 720 ? 176 : 111) : tight ? 139 : H < 500 ? 74 : 62
+    const icon = pad ? 'R3' : touch ? 'CAR ICON' : 'G'
+    const result = w.result
+    c.save()
+    c.translate(mid, y)
+    if (tight) c.scale(0.84, 0.84)
+    if (result && g.time - result.time < 4.7) {
+      c.globalAlpha = clamp((result.time + 4.7 - g.time) * 2.3, 0, 1)
+      const color = result.payout ? gold : red
+      this.rect(-177, -27, 354, 72, '#071925f0')
+      this.rect(-177, -27, 4, 72, color)
+      this.text(result.title.toUpperCase(), -154, -4, 30, cream, 'left', 900, true)
+      if (result.payout) this.text('+' + result.payout + ' CR', 151, -4, 28, gold, 'right', 900, true)
+      this.text(result.detail.toUpperCase(), -154, 24, 17, color)
+    } else if (j?.kind === 'race') {
+      const m = j.meters,
+        goal = j.course.length,
+        progress = (s: number) => -173 + 346 * clamp(s / goal, 0, 1)
+      const rank = ['1ST', '2ND', '3RD'][j.rank - 1],
+        clr = [gold, teal, cream][j.rank - 1]
+      this.rect(-190, -31, 380, 88, '#061623ef')
+      this.rect(-190, -31, 4, 88, clr)
+      this.text(rank, -171, -7, 36, clr, 'left', 900, true)
+      this.text('/ 3', -112, -5, 20, grey)
+      this.text(j.course.name.toUpperCase(), 15, -7, 24, cream, 'center', 900, true)
+      this.text(j.remaining.toFixed(1) + 's', 172, -7, 23, j.remaining < 7 ? red : cream, 'right')
+      this.rect(-173, 15, 346, 4, '#597085')
+      this.rect(-173, 15, progress(m) + 173, 4, teal)
+      j.rivals.forEach((r, i) => this.rect(progress(r.meters) - 3, i ? 15 : 11, 6, 8, i ? '#ff42ae' : gold))
+      this.rect(progress(m) - 3, 10, 6, 14, cream)
+      const distance = Math.ceil(j.target.d - m)
+      const label =
+        j.offroad > 0.13 ? 'RETURN TO ROAD' : j.next === j.gates.length ? 'FINISH' : m < 0 ? 'START' : 'GATE'
+      this.text(
+        label + (j.offroad > 0.13 ? '' : '   ' + distance + ' M'),
+        -172,
+        38,
+        17,
+        j.offroad > 0.13 ? red : teal,
+      )
+      this.text(
+        j.passed + ' / ' + (j.required || j.gates.length) + (j.required ? ' REQUIRED' : ' GATES'),
+        172,
+        38,
+        17,
+        j.required && j.passed < j.required ? gold : grey,
+        'right',
+      )
+      if (j.elapsed < 0.73) {
+        const start = j.elapsed >= 0
+        const cy = Math.max(127, (H * 0.36 - y) / (tight ? 0.84 : 1))
+        this.text(
+          start ? 'GO' : String(Math.ceil(-j.elapsed)),
+          0,
+          cy,
+          96 + Math.pow(1 - ((j.elapsed + 3) % 1), 2) * 22,
+          start ? teal : cream,
+          'center',
+          900,
+          true,
+        )
+        if (!start) {
+          for (let i = 0; i < 3; i++)
+            this.rect(-51 + 36 * i, cy + 51, 30, 5, i < 3 + Math.ceil(j.elapsed) ? red : '#ffffff65')
+          this.text(
+            j.required
+              ? 'CLEAR 4 GATES TO FINISH'
+              : (pad ? 'RT' : touch ? 'STICK ↑' : 'W') +
+                  '   ACCELERATE     ' +
+                  (pad ? 'A' : touch ? '»' : 'SHIFT') +
+                  '   BOOST',
+            0,
+            cy + 81,
+            17,
+            cream,
+            'center',
+          )
+        }
+      }
+    } else if (j) {
+      const hunt = j.kind === 'hunt'
+      const action = hunt ? 'HORDE CONTROL' : 'EXPRESS DELIVERY'
+      const d = dist(g.player, w.waypoint ?? g.player)
+      const progress = hunt
+        ? Math.min(10, g.kills - j.kills) + ' / 10 KILLS'
+        : !g.vehicle
+          ? 'GET IN A CAR'
+          : d < 19
+            ? 'STOP IN GOLD RING'
+            : 'STOP AT ENTRANCE'
+      const row = hunt ? 0 : 53
+      this.rect(-145, row - 18, 290, 59, '#071825e8')
+      this.rect(-145, row - 18, 4, 59, teal)
+      this.text(action, -129, row + 1, 20, cream, 'left', 900, true)
+      this.text(Math.ceil(j.remaining) + 's', 129, row + 1, 20, j.remaining < 10 ? red : teal, 'right')
+      this.text(progress, -129, row + 24, 16, gold)
+      this.text(hunt ? '+185 CR' : '+220 CR', 129, row + 24, 16, gold, 'right')
+      this.rect(-145, row + 40, (290 * j.remaining) / j.initial, 3, teal)
+    } else if (g.atGarage || (g.vehicle && inBay(g.player))) {
+      this.rect(-168, -23, 336, 62, '#081822ee')
+      this.rect(-168, -23, 4, 62, teal)
+      this.text(
+        g.atGarage ? icon + '    GARAGE & CAR SHOP' : 'SLOW DOWN TO PARK',
+        0,
+        -2,
+        23,
+        teal,
+        'center',
+        900,
+        true,
+      )
+      this.text(
+        g.vehicle
+          ? (pad ? 'D-PAD →' : touch ? '»' : 'E') + '   PARK & EXIT'
+          : 'UPGRADE   /   PAINT   /   DRIVE OUT',
+        0,
+        23,
+        16,
+        cream,
+        'center',
+      )
+    } else if (w.drift.amount) {
+      this.rect(-99, 14, 198, 38, '#081822ee')
+      this.rect(-99, 51, (198 * w.drift.amount) / 60, 3, gold)
+      this.text('DRIFT    +' + w.drift.amount + ' CR', 0, 33, 24, gold, 'center', 900, true)
+    } else if (!touch && W > 920 && !g.atShop) {
+      this.text(
+        pad ? 'R3    GARAGE & JOBS' : 'G    GARAGE & SHOP     /     J    RACES & JOBS',
+        0,
+        31,
+        16,
+        cream,
+        'center',
+      )
+    }
+    c.restore()
+  }
   draw(
     g: Game,
     cam: T.PerspectiveCamera,
@@ -454,6 +929,8 @@ export class Hud {
     touch: boolean,
     drag: boolean,
     controller = false,
+    motion = true,
+    gore = true,
   ) {
     const w = innerWidth,
       h = innerHeight,
@@ -462,6 +939,8 @@ export class Hud {
     const W = w / scale,
       H = h / scale
     for (const e of events) {
+      if (e.type === 'roadkill' && !e.bounce && !e.remote && gore)
+        this.spray = { id: g.kills, time: g.time, side: e.side }
       if (e.type === 'hurt') this.warning.push({ life: 0.681, angle: e.dir })
       if (e.type === 'points')
         this.labels.push({ p: e.p, text: '+' + e.value, credits: e.credits, life: 0.83, crit: e.crit })
@@ -470,10 +949,33 @@ export class Hud {
     this.note.life -= dt
     c.clearRect(0, 0, w, h)
     c.save()
+    this.crash(g, w, h)
+    if (gore) this.windshield(g, w, h, motion)
     this.overlay(g, w, h, dt)
+    if (motion && g.vehicle?.boosting && !g.rearView) {
+      const power = clamp((g.vehicle.speed - 15) / 48, 0, 1)
+      c.save()
+      c.translate(w / 2, h * 0.38)
+      for (const sign of [-1, 1]) {
+        for (let j = 0; j < 20; j++) {
+          const phase = (g.time * (2.6 + (j % 4) * 0.36) + 0.618 * j + sign * 0.09 + 1) % 1
+          const x = sign * w * (0.29 + phase * 0.23)
+          const y = h * (0.19 + 0.46 * Math.sin(j * 9.3 + sign)) * (0.52 + 0.48 * phase)
+          c.globalAlpha = power * phase * 0.48
+          this.line(x, y, x * 1.13, y * 1.13, j % 3 ? '#bbfaff' : teal, scale * (1 + (j % 3)))
+        }
+      }
+      c.restore()
+    }
     c.shadowColor = 'rgba(0,6,11,.89)'
     c.shadowBlur = 6
     c.shadowOffsetY = 1
+    if (g.race) {
+      c.scale(scale, scale)
+      this.overdrive(g, W, H, touch, controller)
+      c.restore()
+      return
+    }
     this.reticle(g, w, h)
     for (const label of this.labels) {
       label.life -= dt
@@ -528,21 +1030,41 @@ export class Hud {
             ? 'B1 TUNNEL'
             : deck
               ? deck.name.toUpperCase() + ' RF'
-              : g.player.z > Z
-                ? (
-                    insideBuilding(g.arena.buildings, g.player)?.name ?? streetName(!g.arena.multi)
-                  ).toUpperCase()
-                : insideVenue(g.player)
-                  ? venueName(!g.arena.multi).toUpperCase()
-                  : g.player.x < WEST.entry
-                    ? 'WEST LOT'
-                    : g.arena.multi
-                      ? motelArea(g.player)
-                      : ''
+              : g.player.x < WEST.edge
+                ? g.world
+                  ? (g.world.closest(g.player)?.name.toUpperCase() ??
+                    (mileage(g.player.x) > tunnel ? 'SUMMIT PASS' : 'ROUTE 9'))
+                  : districtAt(g.player.x)
+                : g.player.x < WEST.lot
+                  ? g.atGarage
+                    ? 'MOTOR CLUB'
+                    : 'SUNSET CIRCUIT'
+                  : g.player.z > Z
+                    ? (
+                        insideBuilding(g.arena.buildings, g.player)?.name ?? streetName(!g.arena.multi)
+                      ).toUpperCase()
+                    : insideVenue(g.player)
+                      ? venueName(!g.arena.multi).toUpperCase()
+                      : g.player.x < WEST.entry
+                        ? 'WEST LOT'
+                        : g.arena.multi
+                          ? motelArea(g.player)
+                          : ''
       if (area) this.text(area, x, y, 16, teal, 'center')
       if (block) {
         const cue = ['POWER B1', 'SEND ON RF', 'ONLINE'][g.relays[block.i]]
         this.text(cue, x, y + 20, 14, g.relays[block.i] === 0 ? gold : mint, 'center')
+      } else if (g.player.x < WEST.edge) {
+        this.text(
+          g.world
+            ? (g.world.index ? 'DRIVE-IN' : 'MOTEL') + '  ' + (mileage(g.player.x) / 1000).toFixed(2) + ' KM'
+            : (Math.sin(g.player.yaw) > 0 ? 'WEST' : 'EAST') + '  /  ROUTE 9',
+          x,
+          y + 19,
+          14,
+          gold,
+          'center',
+        )
       } else if (g.vaultActive && !g.vaultTime && (!touch || H > 650)) {
         const dy = y + (area ? 22 : 0)
         this.rect(x - 54, dy - 11, 108, 22, '#0b1925d9')
@@ -590,8 +1112,9 @@ export class Hud {
     const p = g.player,
       dx = -p.x,
       dz = STORE.front + 1 - p.z
+    const pin = g.world?.waypoint
     const meters = Math.ceil(Math.hypot(dx, dz, p.y))
-    const bearing = p.yaw + Math.atan2(dz, dx)
+    const bearing = g.cameraYaw + Math.atan2(dz, dx)
     const at = g.atShop
     const caption = at
       ? controller
@@ -601,9 +1124,92 @@ export class Hud {
           : '[ E ]    OPEN SHOP'
       : 'SHOP   ' + meters + ' M'
     const narrow = W < 750
-    const y = at ? H * 0.5 + Math.max(85, H * 0.11) : narrow ? H * 0.35 : H < 500 ? 107 : 55
+    const y = at
+      ? H * 0.5 + Math.max(85, H * 0.11)
+      : touch
+        ? Math.max(95, H * 0.16)
+        : narrow
+          ? 139
+          : H < 500
+            ? 107
+            : 55
     const badgeWidth = at ? 184 : 128
-    if (at || g.onBreak || !g.enemies.some((z) => isBoss(z.kind) && z.hp > 0)) {
+    const world = g.world
+    const hideRoute =
+      world &&
+      (world.job?.kind === 'race' ||
+        world.job?.kind === 'hunt' ||
+        (!world.job && inBay(p)) ||
+        (!!world.result && g.time - world.result.time < 4.7))
+    if (world && !hideRoute && !at && (g.vehicle || pin || mileage(p.x) > 0)) {
+      const w = world,
+        d = mileage(p.x)
+      const outbound = Math.sin(g.cameraYaw) > 0
+      const stop = w.closest(p)
+      const dest = outbound ? w.there.layout.name : w.here.layout.name
+      const toTown =
+        (outbound ? 2 * halfRoute - d : d) + Math.max(0, p.x - WEST.edge) * (outbound ? 1 : -1) + 87
+      const goal = pin ?? (stop && !w.looted.has(stop.id) ? { ...prize(stop), name: stop.name } : undefined)
+      const label = goal
+        ? goal.name + '  /  ' + Math.ceil(dist(p, goal)) + ' M'
+        : dest + '  /  ' + (Math.max(0, toTown) / 1000).toFixed(2) + ' KM'
+      const row = touch ? (W < 720 ? 176 : 109) : W < 780 ? 139 : H < 500 ? 74 : 54
+      c.save()
+      c.translate(W / 2, row)
+      if (W < 720) c.scale(0.82, 0.82)
+      this.rect(-144, -18, 288, 36, '#061925ed')
+      this.rect(-144, -18, 4, 36, goal ? gold : teal)
+      this.text(label.toUpperCase(), 10, 0, 19, goal ? gold : teal, 'center', 900, true)
+      c.translate(-121, 0)
+      c.rotate(goal ? g.cameraYaw + Math.atan2(goal.z - p.z, goal.x - p.x) : -Math.PI / 2)
+      c.fillStyle = goal ? gold : teal
+      c.beginPath()
+      c.moveTo(10, 0)
+      c.lineTo(-7, -7)
+      c.lineTo(-3, 0)
+      c.lineTo(-7, 7)
+      c.fill()
+      c.restore()
+    }
+    if (g.vehicle) {
+      const completed = g.gates.size === gates.length
+      const text = g.rearView
+        ? 'REAR VIEW'
+        : mileage(p.x) > 0
+          ? 'ROUTE 9   /   ' + (mileage(p.x) / 1000).toFixed(2) + ' KM'
+          : !g.gates.size && p.z > 4 && p.z < 16 && Math.sin(g.vehicle.yaw) > 0.86
+            ? '↑   ROUTE 9    •    ' + Math.ceil(p.x - WEST.edge) + ' M'
+            : completed
+              ? 'CIRCUIT COMPLETE'
+              : g.onBreak
+                ? 'GATES OPEN NEXT WAVE'
+                : 'SUNSET CIRCUIT    ' + g.gates.size + ' / 4    •    ' + gateReward + ' CR'
+      const row = H < 500 ? 99 : touch ? 92 : 54
+      if (!g.world && !g.enemies.some((z) => isBoss(z.kind) && z.hp > 0)) {
+        this.rect(W / 2 - 120, row - 17, 240, 34, '#071826df')
+        this.rect(W / 2 - 120, row - 17, 4, 34, teal)
+        this.text(text, W / 2, row, 19, teal, 'center', 900, true)
+      }
+      if (!touch) {
+        const line = controller
+          ? 'RT / LT   DRIVE      L   STEER      A   BOOST     B   BRAKE     X   REAR    Y   CAM    L3   SONIC    D-PAD →   EXIT'
+          : W > 1080
+            ? 'W / S   DRIVE      A / D   STEER      SHIFT   BOOST     SPACE   BRAKE     V   CAM     Z   REAR     H   SONIC      E   EXIT'
+            : 'WASD   DRIVE     SHIFT   BOOST     SPACE   BRAKE     H   SONIC      E   EXIT'
+        const turn =
+          g.world && Math.abs(g.vehicle.speed) < 2 ? (controller ? 'D-PAD ←' : 'R') + '   U-TURN     ' : ''
+        const hint =
+          (g.world?.job?.kind === 'race' ? '' : turn) +
+          (g.world && !controller && W > 800 ? line + '     TAB   MAP' : line)
+        this.text(hint, W / 2, H - (g.onBreak ? 87 : 35), W < 780 ? 14 : 17, cream, 'center')
+      }
+    } else if (
+      !hideRoute &&
+      (at ||
+        (!pin &&
+          !(g.world && mileage(p.x)) &&
+          (g.onBreak || !g.enemies.some((z) => isBoss(z.kind) && z.hp > 0))))
+    ) {
       c.save()
       c.translate(W / 2, y)
       this.rect(-badgeWidth / 2, -17, badgeWidth, 34, '#0c1723d9')
@@ -622,13 +1228,24 @@ export class Hud {
       }
       c.restore()
     }
+    if (g.world) this.motorClub(g, W, H, touch, controller)
     const route = g.route
-    if (g.nearbyCase) {
+    const nearby = g.nearbyCase
+    if (nearby) {
       const y = H * 0.5 + Math.max(82, H * 0.1),
         key = controller ? '[ A ]' : touch ? '»' : '[ E ]'
       this.rect(W / 2 - 103, y - 17, 206, 34, '#071a2aed')
       this.rect(W / 2 - 103, y - 17, 3, 34, '#8de4ff')
-      this.text(key + '   SEARCH CASE', W / 2, y, 20, '#8de4ff', 'center', 800)
+      const item = nearby.weapon && GUNS.find((gun) => gun.id === nearby.weapon)
+      this.text(
+        key + (item ? '   TAKE ' + item.name.toUpperCase() : '   SEARCH CASE'),
+        W / 2,
+        y,
+        20,
+        '#8de4ff',
+        'center',
+        800,
+      )
     } else if (g.terminal) {
       const state = g.relays[g.terminal.i],
         onRoof = g.player.y === top
@@ -660,6 +1277,13 @@ export class Hud {
       this.rect(W / 2 - 150, y - 17, 300, 34, '#081925ed')
       this.rect(W / 2 - 150, y - 17, 3, 34, color)
       this.text(prompt + '    ' + action, W / 2, y, 19, color, 'center')
+    } else if (g.nearbyCar) {
+      const car = g.nearbyCar
+      const prompt = controller ? 'D-PAD →' : touch ? '»' : '[ E ]'
+      const y = H * 0.64
+      this.rect(W / 2 - 115, y - 17, 230, 35, '#071826e8')
+      this.rect(W / 2 - 115, y - 17, 3, 35, teal)
+      this.text(prompt + '    DRIVE ' + car.model.name.toUpperCase(), W / 2, y, 19, teal, 'center', 900)
     }
     if (g.onBreak && !touch && g.breakLeft) {
       const y = H - 38
@@ -680,13 +1304,20 @@ export class Hud {
         800,
       )
     }
-    if (!touch && !g.onBreak && this.intro && g.time < 10 && W > 870) {
+    if (!g.vehicle && !touch && !g.onBreak && this.intro && g.time < 10 && W > 870) {
       c.globalAlpha = clamp(10 - g.time, 0, 1) * 0.96
-      const words = controller
-        ? 'LT  AIM     •     RT  FIRE     •     A  DASH     •     D-PAD ↑  INVENTORY'
-        : drag
-          ? 'DRAG TO LOOK     •     CLICK TO FIRE     •     TAB  INVENTORY'
-          : 'WASD  MOVE     •     SHIFT  SPRINT     •     SPACE  DASH     •     TAB  INVENTORY'
+      const words =
+        g.world && !g.melee && !controller
+          ? 'E   DRIVE     •     W   FOLLOW ROUTE 9     •     TAB   MAP & WEAPONS'
+          : g.melee
+            ? controller
+              ? 'RT  SWING     •     LT  HEAVY     •     D-PAD ←  SWITCH'
+              : 'CLICK  SWING     •     RIGHT CLICK  HEAVY     •     C  SWITCH'
+            : controller
+              ? 'LT  AIM     •     RT  FIRE     •     A  USE     •     D-PAD ←  MELEE'
+              : drag
+                ? 'DRAG TO LOOK     •     CLICK TO FIRE     •     C  MELEE     •     TAB  INVENTORY'
+                : 'WASD  MOVE     •     SHIFT  SPRINT     •     SPACE  DASH     •     C  MELEE     •     TAB  INVENTORY'
       this.text(words, W / 2, H - 36, 16, cream, 'center', 700)
     }
     c.restore()

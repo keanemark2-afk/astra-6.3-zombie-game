@@ -175,7 +175,7 @@ function fence(s: Shapes, t: Shapes, x: number, z: number, yaw: number, length: 
 function service(scene: T.Scene, s: Shapes, t: Shapes, side: number) {
   const a = -side * Math.PI * 0.5,
     x = side < 0 ? WEST.edge - 0.6 : 23.6,
-    z = side * 1.3
+    z = side < 0 ? -4.2 : 1.3
   const w = side > 0 ? 11.84 : 8.4
   s.at(x, 0, z, a, () => {
     s.box(0, 2, -1.58, w, 4, 3.12, 0x155563)
@@ -218,7 +218,7 @@ export function driveIn(scene: T.Scene) {
   fence(s, t, 0, SOUTH + 0.4, Math.PI, 47, rand)
   for (const side of [-1, 1]) {
     fence(s, t, 17.61 * side, -19.56, 0, 11.7, rand)
-    for (const end of [-1, 1])
+    for (const end of side < 0 ? [-1] : [-1, 1])
       fence(s, t, side < 0 ? WEST.edge - 0.46 : 23.46, 12.17 * end, -side * Math.PI * 0.5, 14.6, rand)
     service(scene, s, t, side)
   }
@@ -246,8 +246,9 @@ export function driveIn(scene: T.Scene) {
   scene.add(m)
   for (let i = 0; i < 10; i++) {
     const group = i % 2 ? -1 : 1,
-      x = group * (group < 0 ? 44 + rand() * 12 : 26 + rand() * 12),
+      x = group * (group < 0 ? -WEST.edge + 5 + rand() * 12 : 26 + rand() * 12),
       z = rand() * 45 - 23
+    if (group < 0 && z > -4) continue
     s.box(x, 1.72, z, 4.28, 3.44, 6.52, 0x23233a)
     t.box(x, 3.36, z, 4.36, 0.142, 6.59, i % 3 ? 0xbc2b74 : 0xff7c31)
   }

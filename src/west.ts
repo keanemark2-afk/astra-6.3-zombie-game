@@ -1,7 +1,16 @@
 import type { Pt } from './math'
 
 // Both venues have four open entrances and a service lane behind the building.
-export const WEST = { edge: -41, entry: -23, x: -31.5, halfWidth: 5.5, halfDepth: 8, doorway: 2.5, roof: 3.85 }
+export const WEST = {
+  edge: -91,
+  lot: -41,
+  entry: -23,
+  x: -31.5,
+  halfWidth: 5.5,
+  halfDepth: 8,
+  doorway: 2.5,
+  roof: 3.85,
+}
 export const VAULT = { x: WEST.x, z: 0, radius: 2.1, seconds: 4, credits: 35 }
 export const insideVenue = (p: Pt) => Math.abs(p.x - WEST.x) < WEST.halfWidth && Math.abs(p.z) < WEST.halfDepth
 export const venueName = (cinema: boolean) => (cinema ? 'Starlight Arcade' : 'Paradise Diner')

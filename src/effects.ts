@@ -1,9 +1,11 @@
+import type { Car } from './driving'
+import type { Crash } from './crash'
 import { SOUTH } from './district'
 import * as T from 'three'
 import { X, Z } from './arena'
 import { WEST } from './west'
 import type { Game, GameEvent } from './game'
-import { Shapes, metal, neon, spot, paint } from './geometry'
+import { Shapes, metal, neon, spot, paint, glow } from './geometry'
 import { clamp, TAU, type Vec } from './math'
 import {
   howlRadius,
@@ -27,6 +29,7 @@ const rayGeo = new T.CylinderGeometry(0.37, 0.57, 1, 5)
 const orbGeo = new T.IcosahedronGeometry(1, 0)
 const solid = new T.MeshBasicMaterial({ toneMapped: false })
 interface Particle {
+  wet?: number
   pos: T.Vector3
   vel: T.Vector3
   size: number
@@ -136,6 +139,163 @@ function markMap() {
   })
 }
 export class Effects {
+  private debris: {
+    p: T.Vector3
+    v: T.Vector3
+    r: T.Vector3
+    spin: T.Vector3
+    scale: T.Vector3
+    color: number
+    spark: boolean
+    time: number
+    rest: boolean
+  }[] = []
+  private chips: T.InstancedMesh
+  private smoke: { sprite: T.Sprite; v: T.Vector3; life: number; max: number; start: number }[] = []
+  private puffPool: T.Sprite[] = []
+  private steamAt = 0
+  private flashPoint = new T.Vector3()
+  private flashTime = 0
+  private flare: ReturnType<typeof glow>
+  private puff(p: T.Vector3, size: number, seconds: number, v: T.Vector3, color: number) {
+    if (this.smoke.length > 54) return
+    const sprite =
+      this.puffPool.pop() ??
+      new T.Sprite(new T.SpriteMaterial({ map: spot(true), transparent: true, depthWrite: false }))
+    if (!sprite.parent) this.scene.add(sprite)
+    sprite.position.copy(p)
+    sprite.material.color.setHex(color)
+    sprite.visible = true
+    this.smoke.push({ sprite, v, life: seconds, max: seconds, start: size })
+  }
+  private scatter(hit: Crash) {
+    const { p, normal: n, tangent } = hit
+    const power = clamp(hit.speed / 34, 0.08, 1)
+    const shards = hit.scrape || hit.landing ? 0 : Math.round((hit.metal ? 43 : 30) * power)
+    const count = shards + (hit.scrape ? 11 : Math.round(12 + power * 56))
+    const at = v(p)
+    if (!hit.scrape) {
+      this.flashPoint.copy(at)
+      this.flashTime = Math.max(this.flashTime, 0.15 * power)
+      for (let i = 0; i < power * 14; i++) {
+        const x = (random() - 0.5) * 6,
+          z = (random() - 0.5) * 6
+        this.puff(
+          at,
+          1.85 + random() * 2.12,
+          0.51 + random() * 0.79,
+          new T.Vector3(x, 1 + random() * 3, z),
+          i % 3 ? 0x8a8281 : 0x332d30,
+        )
+      }
+    }
+    for (let i = 0; i < count; i++) {
+      const spark = i >= shards,
+        glass = !spark && i % 3 !== 1
+      const scale = (spark ? 0.011 : glass ? 0.055 : 0.089) * (0.52 + random() * 0.87)
+      const normal =
+        (random() * (hit.metal ? 1.74 : 1) - (hit.metal ? 0.82 : 0)) * (3 + power * (spark ? 19 : 9))
+      const along =
+        (random() - 0.5) * (7 + power * (spark ? 37 : 19)) + clamp(tangent, -25, 25) * (spark ? 0.43 : 0.18)
+      const vel = new T.Vector3(
+        normal * n.x - along * n.z,
+        random() * (2 + power * 10) + (spark ? 0.7 : 2),
+        normal * n.z + along * n.x,
+      )
+      if (hit.scrape) vel.y *= 0.56
+      const colors = glass ? [0x99bacf, 0xdefbff, 0x6ca5be, 0xc6eced] : [0x161922, 0x9c2421, 0x29292d, 0x484d58]
+      this.debris.push({
+        p: at.clone(),
+        v: vel,
+        r: new T.Vector3(random(), random(), random()),
+        spin: new T.Vector3(6 + random() * 16, random() * 11, random() * 18),
+        scale: new T.Vector3(scale, 0.16 * scale, scale * (1.38 + random() * 2.05)),
+        color: colors[Math.floor(random() * 4)],
+        spark,
+        time: spark ? 0.139 + random() * 0.38 : 1.66 + random() * 2.92,
+        rest: false,
+      })
+    }
+    if (this.debris.length > 370) this.debris.splice(0, this.debris.length - 370)
+  }
+  private crashEffects(g: Game, dt: number) {
+    this.flare.visible = this.flashTime > 0
+    if (this.flashTime > 0) {
+      this.flare.position.copy(this.flashPoint)
+      this.flare.material.opacity = this.flashTime * 6.5
+      this.flashTime -= dt
+    }
+    for (const piece of this.debris) {
+      const { p, v, r, spin, scale, spark } = piece
+      piece.time -= dt
+      if (!piece.rest) {
+        v.y -= dt * 21
+        p.addScaledVector(v, dt)
+        r.addScaledVector(spin, dt)
+        if (p.y < 0.045) {
+          p.y = 0.045
+          v.y *= -0.37
+          v.x *= 0.62
+          v.z *= 0.62
+          spin.multiplyScalar(0.46)
+          if (Math.abs(v.y) < 1.44) {
+            piece.rest = true
+            r.set(0, r.y, 0)
+          }
+        }
+      }
+      if (piece.time <= 0) continue
+      if (spark) {
+        const a = clamp(piece.time * 5, 0, 1)
+        const end = p.clone().addScaledVector(v, -(0.018 + scale.x) * a)
+        beam(this.lines, p, end, scale.x * 2.36 * a, tone.set(piece.time > 0.146 ? 0xffb23b : 0xff4a14))
+        push(this.mist, p, vec.setScalar(scale.x * 1.52 * a), tone.set(0xfff3b1))
+      } else {
+        rot.setFromEuler(new T.Euler(r.x, r.y, r.z))
+        push(
+          this.chips,
+          p,
+          vec.copy(scale).multiplyScalar(Math.min(1, piece.time * 2.7)),
+          tone.set(piece.color),
+          rot,
+        )
+      }
+    }
+    this.debris = this.debris.filter((piece) => piece.time > 0)
+    const car = g.vehicle
+    if (car && car.damage.wear > 0.39 && g.time > this.steamAt) {
+      this.steamAt = g.time + 0.056 + random() * 0.056
+      const smoke = car.damage.wear > 0.78
+      const end = car.damage.front >= car.damage.rear ? -1 : 1
+      const { x, z } = car.point(car.damage.left > car.damage.right ? -0.65 : 0.65, end * car.l * 0.79)
+      const forward = car.speed * 0.33
+      this.puff(
+        new T.Vector3(x, car.h * 0.51, z),
+        smoke ? 1.26 : 0.77,
+        smoke ? 0.91 : 0.66,
+        new T.Vector3(
+          -Math.sin(car.yaw) * forward + random() - 0.53,
+          1.84 + random(),
+          -Math.cos(car.yaw) * forward + random() - 0.43,
+        ),
+        smoke ? 0x453e3e : 0xccdddd,
+      )
+    }
+    this.smoke = this.smoke.filter((a) => {
+      const { sprite } = a
+      a.life -= dt
+      if (a.life <= 0) {
+        sprite.visible = false
+        this.puffPool.push(sprite)
+        return false
+      }
+      const t = 1 - a.life / a.max
+      sprite.position.addScaledVector(a.v, dt)
+      sprite.scale.setScalar(a.start * (0.22 + t))
+      sprite.material.opacity = 0.52 * Math.sin(Math.PI * t) * (1 - t)
+      return true
+    })
+  }
   private dust: Particle[] = []
   private beams: Trail[] = []
   private rings: Ring[] = []
@@ -144,12 +304,22 @@ export class Effects {
   private lines: T.InstancedMesh
   private circles: T.InstancedMesh
   private stains: T.InstancedMesh
+  private skidMarks: T.InstancedMesh
+  private tracks: { center: T.Vector3; turn: number; length: number; time: number; blood: number }[] = []
+  private wheels = new Map<Car, { last: T.Vector3[]; at: number; puff: number }>()
   private pickups = [dropModel(false), dropModel(true)]
   private loot: T.Group[][] = [[], []]
   private hazard: T.InstancedMesh
   private haze: T.Points
   private batches: T.InstancedMesh[]
   constructor(private scene: T.Object3D) {
+    this.flare = glow(scene, [0, 0, 0], 0xff912e, 6, 0)
+    this.chips = pool(
+      scene,
+      new T.BoxGeometry(1, 1, 1),
+      new T.MeshStandardMaterial({ roughness: 0.26, metalness: 0.42 }),
+      196,
+    )
     this.mist = pool(scene, orbGeo, solid, 1050)
     this.lines = pool(scene, rayGeo, solid, 430)
     this.circles = pool(
@@ -176,7 +346,13 @@ export class Effects {
       new T.MeshBasicMaterial({ map: markMap(), transparent: true, opacity: 0.89, depthWrite: false }),
       70,
     )
-    this.batches = [this.mist, this.lines, this.circles, this.hazard, this.stains]
+    this.skidMarks = pool(
+      scene,
+      new T.PlaneGeometry(1, 1),
+      new T.MeshBasicMaterial({ transparent: true, opacity: 0.6, depthWrite: false }),
+      240,
+    )
+    this.batches = [this.chips, this.skidMarks, this.mist, this.lines, this.circles, this.hazard, this.stains]
     const pos = new Float32Array(500 * 3)
     for (let i = 0; i < pos.length; i += 3) {
       pos[i] = WEST.edge + random() * (X - WEST.edge)
@@ -200,10 +376,20 @@ export class Effects {
     scene.add(this.haze)
   }
   reset() {
+    this.debris = []
+    this.steamAt = this.flashTime = 0
+    this.flare.visible = false
+    for (const a of this.smoke) {
+      a.sprite.visible = false
+      this.puffPool.push(a.sprite)
+    }
+    this.smoke = []
     this.dust = []
     this.beams = []
     this.rings = []
     this.decals = []
+    this.tracks = []
+    this.wheels.clear()
     this.loot.flat().forEach((m) => (m.visible = false))
     for (const m of this.batches) m.count = 0
   }
@@ -223,7 +409,41 @@ export class Effects {
   private ray(a: T.Vector3, b: T.Vector3, width: number, color: string, life = 0.064) {
     this.beams.push({ a, b, width, color, max: life, life })
   }
+  private splatter(e: Extract<GameEvent, { type: 'roadkill' }>, gore: boolean) {
+    const { direction: d, p, side, speed, bounce } = e
+    const force = clamp(speed / 42, 0.22, 1)
+    const count = bounce ? 16 : Math.ceil(48 + force * 36)
+    if (gore) {
+      if (this.decals.length >= 70) this.decals.shift()
+      this.decals.push({ x: p.x, y: 0, z: p.z, size: bounce ? 1.78 : 3.35, turn: Math.atan2(d.x, d.z) })
+    }
+    // Long streaks leave the bumper before the heavier fragments fall.
+    // On landing a smaller fan breaks away tangentially from the body.
+    for (let i = 0; i < (gore ? count : 8); i++) {
+      const chunk = i % 8 === 0
+      const lateral = ((random() - 0.5) * 2 + side * 0.26) * (bounce ? 5 : 6 + 7 * force)
+      const carry = bounce ? random() * 5 : (random() - 0.21) * speed + random() * 3
+      const up = (bounce ? 0.4 : 1.9) + random() * (bounce ? 3.2 : 5.4 + 4.7 * force)
+      const color = gore ? [0x65081a, 0xb60d17, 0xe42b1c, 0x901321, 0x55061a, 0xfa4028][i % 6] : 0xc9b9a2
+      const size = (chunk ? 0.081 + random() * 0.073 : 0.019 + random() * 0.043) * (bounce ? 0.79 : 1)
+      if (this.dust.length >= 984) break
+      this.particle(
+        p,
+        color,
+        size,
+        bounce ? 0.29 + random() * 0.24 : 0.7 + random() * 0.64,
+        25,
+        d.x * carry + d.z * lateral,
+        up,
+        d.z * carry - d.x * lateral,
+      )
+      const a = this.dust.at(-1)!
+      if (gore) a.wet = chunk ? 2 : 1
+    }
+  }
   event(event: GameEvent, muzzle: T.Vector3, g: Game, gore: boolean) {
+    if (event.type === 'crash') return this.scatter(event.hit)
+    if (event.type === 'roadkill') return this.splatter(event, gore)
     if (event.type === 'ray') {
       const a = event.a ? v(event.a) : muzzle,
         b = v(event.b)
@@ -350,9 +570,66 @@ export class Effects {
       rot.setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI * 0.5),
     )
   }
+  private tireTracks(g: Game, gore: boolean) {
+    for (const car of g.world?.colliders ?? g.cars) {
+      if (!car.occupied && !car.recoil) continue
+      const blood = gore && car.occupied ? car.blood : 0
+      const spin = Math.abs(car.recoil?.spin ?? car.damage.spin)
+      const sliding = car.skid >= 0.28 || spin > 0.62 || Math.abs(car.slip) > 2
+      if (car.air || (!blood && !sliding)) continue
+      let wheel = this.wheels.get(car)
+      if (!wheel) this.wheels.set(car, (wheel = { last: [], at: g.time, puff: 0 }))
+      wheel.at = g.time
+      const smoke = sliding && wheel.puff < g.time && Math.hypot(car.speed, car.slip) > 5
+      if (smoke) wheel.puff = g.time + 0.082
+      for (const [i, side] of [-1, 1].entries()) {
+        const tire = car.point(side * (car.w - 0.12), car.l * 0.607)
+        const point = new T.Vector3(tire.x, 0.029, tire.z)
+        const last = wheel.last[i]
+        if (last) {
+          const length = last.distanceTo(point)
+          if (length < 0.12) continue
+          if (length < 9) {
+            this.tracks.push({
+              center: last.clone().lerp(point, 0.5),
+              turn: Math.atan2(point.x - last.x, point.z - last.z),
+              length,
+              time: g.time,
+              blood,
+            })
+            if (this.tracks.length > 240) this.tracks.shift()
+          }
+        }
+        wheel.last[i] = point
+        if (smoke)
+          this.puff(
+            point,
+            1.14 + Math.min(spin, 0.92),
+            0.53 + random() * 0.31,
+            new T.Vector3(random() - 0.5, 0.58 + random() * 0.51, random() - 0.5),
+            0xa2a8af,
+          )
+      }
+    }
+    for (const [car, wheel] of this.wheels) if (wheel.at < g.time) this.wheels.delete(car)
+    while (this.tracks.length && g.time - this.tracks[0].time > 10) this.tracks.shift()
+    for (const mark of this.tracks) {
+      if (mark.blood && !gore) continue
+      const width = (mark.blood ? 0.258 * Math.sqrt(mark.blood) : 0.215) * clamp(10 - g.time + mark.time, 0, 1)
+      push(
+        this.skidMarks,
+        mark.center,
+        vec.set(width, mark.length + 0.023, 1),
+        tone.set(mark.blood ? 0x920b17 : 0x0b0e16),
+        rot.setFromEuler(new T.Euler(-Math.PI / 2, mark.turn, 0, 'YXZ')),
+      )
+    }
+  }
   update(g: Game, dt: number, gore: boolean, muzzle: T.Vector3) {
     const eye = v(g.eye)
     for (const batch of this.batches) batch.count = 0
+    this.tireTracks(g, gore)
+    this.crashEffects(g, dt)
     const time = g.time
     for (const b of g.beats) {
       if (b.radius < 0) continue
@@ -479,13 +756,39 @@ export class Effects {
       }
     }
     for (const d of this.dust) {
+      if (d.wet && !gore) {
+        d.life = 0
+        continue
+      }
       d.life -= dt
       d.vel.y -= dt * d.gravity
       d.pos.addScaledVector(d.vel, dt)
+      if (d.wet && d.pos.y <= 0.055) {
+        if (d.wet === 2) {
+          if (this.decals.length >= 70) this.decals.shift()
+          this.decals.push({
+            x: d.pos.x,
+            y: 0,
+            z: d.pos.z,
+            turn: Math.atan2(d.vel.x, d.vel.z),
+            size: d.size * 6.2,
+          })
+          d.pos.y = 0.08
+          d.vel.multiplyScalar(0.25)
+          d.vel.y *= -1
+          d.wet = 1
+        } else d.life = 0
+      }
       if (d.life > 0 && d.pos.y > -3.4) {
         const fade = clamp((d.pos.distanceTo(eye) - 0.32) / 1.2, 0, 1)
-        if (fade)
-          push(this.mist, d.pos, vec.setScalar(d.size * fade * Math.sqrt(d.life / d.time)), tone.set(d.color))
+        if (fade) {
+          const radius = d.size * fade * Math.sqrt(d.life / d.time)
+          if (d.wet) {
+            const length = d.wet === 2 ? 1.38 : clamp(d.vel.length() * 0.17, 1.55, 6.8)
+            rot.setFromUnitVectors(Y, vec.copy(d.vel).normalize())
+            push(this.mist, d.pos, vec.set(radius, radius * length, radius), tone.set(d.color), rot)
+          } else push(this.mist, d.pos, vec.setScalar(radius), tone.set(d.color))
+        }
       }
     }
     this.dust = this.dust.filter((d) => d.life > 0)
@@ -504,9 +807,9 @@ export class Effects {
       for (const d of this.decals) {
         push(
           this.stains,
-          new T.Vector3(d.x, d.y + 0.017, d.z),
+          new T.Vector3(d.x, d.y + 0.026, d.z),
           vec.setScalar(d.size),
-          tone.set(0x491221),
+          tone.set(0x680d17),
           rot.setFromEuler(new T.Euler(-Math.PI / 2, d.turn, 0, 'YXZ')),
         )
       }

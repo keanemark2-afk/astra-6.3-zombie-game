@@ -27,8 +27,15 @@ for (const arena of ARENAS)
         flow.update(b)
         for (const d of doors) {
           const a = { ...d }
-          // A trip between the new back lane and the far side of the motel can exceed 100 m.
-          const steps = d.z > Z || b.z > Z ? 2300 : d.x < WEST.entry || b.x < WEST.entry ? 1350 : 1000
+          // Allow for the longer paths from the far side of the circuit.
+          const steps =
+            d.x < WEST.lot || b.x < WEST.lot
+              ? 2800
+              : d.z > Z || b.z > Z
+                ? 2300
+                : d.x < WEST.entry || b.x < WEST.entry
+                  ? 1350
+                  : 1000
           for (let j = 0; j < steps && dist(a, b) > 1.12; j++) {
             const target = flow.target(a, b),
               v = 0.077 / (dist(a, target) || 1)

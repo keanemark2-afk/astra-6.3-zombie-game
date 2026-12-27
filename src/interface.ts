@@ -1,3 +1,7 @@
+import weaponArt from '../art/weapons.json'
+import { neonScore } from './overdrive'
+import { mileage } from './highway'
+import { meleeWeapons } from './melee'
 import { prices, resale, SUPPLIES, Shop, startingCredits } from './shop'
 import { VAULT } from './west'
 import { routeMap } from './routeMap'
@@ -12,6 +16,7 @@ export type Mode =
   | 'home'
   | 'pause'
   | 'arsenal'
+  | 'garage'
   | 'help'
   | 'settings'
   | 'won'
@@ -144,6 +149,15 @@ function help(touch: boolean, controller: boolean) {
         ['Aim / zoom', 'LT'],
         ['Sprint', 'Hold B / L3'],
         ['Dash / jump / climb / use', 'A'],
+        ['Bat / axe / gun', 'D-pad ←'],
+        ['Light / heavy swing', 'RT / LT'],
+        ['Enter / exit car', 'D-pad →'],
+        ['Gas / reverse / brake', 'RT / LT / B'],
+        ['Look back', 'Hold X'],
+        ['Boost / horn', 'A / L3'],
+        ['Driver view', 'Y'],
+        ['Garage / jobs', 'R3'],
+        ['Parked U-turn in Open world', 'D-pad ←'],
         ['Reload', 'X'],
         ['Shop / inventory', 'D-pad ↑ / ↓'],
         ['Sell at shop', 'X'],
@@ -159,6 +173,15 @@ function help(touch: boolean, controller: boolean) {
           ['Look', 'Drag on right'],
           ['Fire', 'Hold crosshair'],
           ['Aim', 'Focus button'],
+          ['Bat / axe / gun', 'Axe icon'],
+          ['Heavy swing', 'Heavy'],
+          ['Enter / exit car', 'Chevrons'],
+          ['Drive / brake', 'Stick / brake'],
+          ['Look back', 'Hold Rear'],
+          ['Boost / horn', 'Boost / horn'],
+          ['Driver view', 'Cam'],
+          ['Garage / jobs', 'Car icon'],
+          ['Parked U-turn in Open world', 'U-turn'],
           ['Reload', 'Circular arrow'],
           ['Dash / jump / climb / use', 'Chevrons'],
           ['Next weapon', 'Swap arrows'],
@@ -173,6 +196,17 @@ function help(touch: boolean, controller: boolean) {
           ['Sprint', 'Shift'],
           ['Dash / roof jump', 'Space'],
           ['Search / relay / climb', 'E'],
+          ['Bat / axe / gun', 'C'],
+          ['Light swing', 'Left click'],
+          ['Heavy swing', 'Right click'],
+          ['Enter / exit car', 'E'],
+          ['Gas / brake & reverse', 'W / S'],
+          ['Steer / handbrake', 'A D / Space'],
+          ['Look back', 'Z'],
+          ['Boost / horn', 'Shift / H'],
+          ['Driver view', 'V'],
+          ['Garage / races & jobs', 'G / J'],
+          ['Parked U-turn in Open world', 'R'],
           ['Reload', 'R'],
           ['Inventory', 'Tab / B'],
           ['At the shop', 'E'],
@@ -187,7 +221,9 @@ function help(touch: boolean, controller: boolean) {
     shade +
     '<section class="panel narrow">' +
     header('How to play') +
-    '<div class="panelscroll"><p class="intro">Survive <em>six waves</em> at either location. Defeat the final boss to end your shift or keep going in <em>endless mode</em>.</p>' +
+    '<div class="panelscroll"><p class="intro"><em>Open world</em> connects both towns. Take your active car west through the garage and keep driving. Follow the road signs and search the six blue cases for weapons. Stop under the garage sign to keep a car or change vehicles. Open the car shop to buy and upgrade cars. Choose Races &amp; jobs for extra credits. Open World credits and garage cars save in this browser. Check your inventory for a map. <br><br>In <em>Survival</em>, clear six waves at either location. Defeat the final boss to end your shift or keep going in <em>endless mode</em>.</p>' +
+    '<p class="intro">Honk to blast nearby zombies every nine seconds. Five kills charge a heavy melee hit. The bat chains lightning and the axe sets nearby enemies on fire.</p>' +
+    `<p class="intro"><em>Overdrive</em> drives for you. Steer to change lanes. Collect gold bolts for boost, grab pink clocks for three extra seconds and ram zombies. Jump on cyan ramps or boost through red barriers. Build a 12-hit charge for five seconds of double points and free boost. Score ${neonScore} to unlock neon underglow on every car.</p>` +
     '<div class="controls">' +
     rows
       .map(
@@ -202,7 +238,7 @@ function help(touch: boolean, controller: boolean) {
       )
       .join('') +
     '</div></div>' +
-    `<p class="helper">Start with Service and ${startingCredits} CR. Head south past the shops. Search each tower, power its B1 breaker and send a roof signal. Jump on cyan pads. The west vault pays ${VAULT.credits} CR for ${VAULT.seconds}s. After 15s the next wave starts with perk 1.</p>` +
+    `<p class="helper">In Survival you start with Service and ${startingCredits} CR. Drive west through all four circuit gates for 50 CR per wave. Search each tower, power its B1 breaker and send a roof signal. Jump on cyan pads. The west vault pays ${VAULT.credits} CR for ${VAULT.seconds}s. After 15s the next wave starts with perk 1.</p>` +
     '<footer>' +
     close +
     '<p class="caption">' +
@@ -220,6 +256,9 @@ const shelves: GunID[] = [
   'magnum',
   'riot',
   'twin',
+  'coyote',
+  'breach',
+  'volta',
   'whiteout',
   'drum',
   'ember',
@@ -245,14 +284,22 @@ const shelves: GunID[] = [
   'service',
 ]
 const rack = shelves.map((id) => GUNS.findIndex((g) => g.id === id))
-function arsenal(shop: Shop, game: Game | undefined, images: Map<number, string>) {
+const weaponImage = (i: number) => weaponArt[i < 0 ? meleeWeapons[-i - 1].kind : GUNS[i].id]
+function arsenal(shop: Shop, game: Game | undefined) {
   const store = game?.atShop
   // The catalog is a preview. During play, inventory is strictly what the player carries.
   const order = store
     ? [...SUPPLIES.map((_, i) => GUNS.length + i), ...rack]
     : [STARTER, ...GUNS.map((_, i) => i).filter((i) => i !== STARTER && (!game || shop.owns(i)))]
+  if (game && !store) order.splice(1, 0, -1, -2)
   const cards = order
     .map((i) => {
+      if (i < 0) {
+        const weapon = meleeWeapons[-1 - i]
+        return `<button class="weapon melee" data-action="gun" data-index="${i}" aria-label="${weapon.name}">
+          ${rect('C')}<span class="badge owned">${game?.melee === weapon ? 'Equipped' : 'Owned'}</span>
+          <img alt="" src="${weaponImage(i)}"><strong>${weapon.name}</strong><small>Melee · ${weapon.kind === 'bat' ? 'Sweep' : 'Cleave'}</small></button>`
+      }
       const g = GUNS[i],
         item = SUPPLIES[i - GUNS.length]
       const name = g?.name ?? item.name
@@ -261,7 +308,7 @@ function arsenal(shop: Shop, game: Game | undefined, images: Map<number, string>
         ? game?.needsSupply(i - GUNS.length)
           ? item.price + ' CR'
           : 'Full'
-        : (game?.slot ?? STARTER) === i
+        : !game?.melee && (game?.slot ?? STARTER) === i
           ? game
             ? 'Equipped'
             : 'Starter'
@@ -270,7 +317,7 @@ function arsenal(shop: Shop, game: Game | undefined, images: Map<number, string>
             : prices[g.id] + ' CR'
       const artwork = item
         ? `<div class="supply" style="color:${item.color}">${icon(item.icon)}</div>`
-        : `<img alt="" src="${images.get(i)}">`
+        : `<img alt="" src="${weaponImage(i)}">`
       return `<button class="weapon" data-action="gun" data-index="${i}" aria-label="${name}" aria-description="${label}, ${g?.tags.join(', ') ?? 'Supply'}">
       ${KEYS[i] ? rect(KEYS[i]) : ''}<span class="badge ${owned ? 'owned' : ''}">${label}</span>
       ${artwork}<strong>${name}</strong><small>${g?.type ?? 'Supplies'}</small></button>`
@@ -281,8 +328,10 @@ function arsenal(shop: Shop, game: Game | undefined, images: Map<number, string>
   const help = store
     ? 'Guns last this shift. Sell them here for half price, rounded down.'
     : game
-      ? 'Carried this shift. Visit the gold shop marker to buy or sell.'
-      : `Each new shift starts with the Service pistol and ${startingCredits} CR. Buy gear at the shop behind you.`
+      ? game.world
+        ? 'Stop at the garage to keep a car and repair it for free. Guns last for this run.'
+        : 'Carried this shift. Visit the gold shop marker to buy or sell.'
+      : `Each Survival run starts with the Service pistol and ${startingCredits} CR. Buy gear at the shop behind you.`
   return (
     shade +
     `<section class="panel"><header><h2>${store ? 'Gun shop' : game ? 'Inventory' : 'Catalog'}</h2>
@@ -291,12 +340,25 @@ function arsenal(shop: Shop, game: Game | undefined, images: Map<number, string>
     <footer>${close}<p class="caption">${help}</p></footer></section>`
   )
 }
-function detail(shop: Shop, i: number, images: Map<number, string>, game?: Game) {
+function detail(shop: Shop, i: number, game?: Game) {
   const disabled = (label: string) => `<button class="shortfall" data-action="equip" disabled>${label}</button>`
   function buy(price: number, label: string) {
     if (!game?.atShop) return disabled('Visit the gun shop')
     if (shop.credits < price) return disabled('Need ' + (price - shop.credits) + ' more CR')
     return key('equip', label + ' · ' + price + ' CR', 'check', 'primary buy')
+  }
+  if (i < 0 && game) {
+    const weapon = meleeWeapons[-1 - i]
+    const damage = weapon.damage * game.power
+    const desc =
+      weapon.kind === 'bat'
+        ? 'Hit up to four. Five kills charge chain lightning.'
+        : 'Cleave two. Five kills charge a fire blast.'
+    return `<div class="preview"><img alt="" src="${weaponImage(i)}"></div><div class="eyebrow">Melee / Owned</div>
+      <div><h3>${weapon.name}</h3><p>${desc} Hold aim for a slower, heavier swing.</p></div>
+      <dl><div><dt>Damage</dt><dd>${Math.round(damage)}</dd></div><div><dt>Heavy</dt><dd>${Math.round(damage * 1.95)}</dd></div>
+      <div><dt>Reach</dt><dd>${weapon.reach} m</dd></div><div><dt>Swing</dt><dd>${(weapon.interval / game.rate).toFixed(2)}s</dd></div></dl>
+      ${key('equip', game.melee === weapon ? 'Return to game' : 'Equip weapon', 'check', 'primary')}`
   }
   const supply = i - GUNS.length,
     item = SUPPLIES[supply]
@@ -315,7 +377,7 @@ function detail(shop: Shop, i: number, images: Map<number, string>, game?: Game)
   const action = !game
     ? key('audition', 'Play sound', 'sound', 'primary')
     : owned
-      ? key('equip', game.slot === i ? 'Return to game' : 'Equip weapon', 'check', 'primary')
+      ? key('equip', !game.melee && game.slot === i ? 'Return to game' : 'Equip weapon', 'check', 'primary')
       : buy(price, 'Buy & equip')
   const sell =
     owned && game?.atShop && i !== STARTER
@@ -323,7 +385,7 @@ function detail(shop: Shop, i: number, images: Map<number, string>, game?: Game)
       : ''
   return (
     '<div class="preview"><img alt="" src="' +
-    images.get(i) +
+    weaponImage(i) +
     '"></div><div class="eyebrow">' +
     g.type +
     (owned ? (game ? ' / Owned' : ' / Starter') : ' / ' + price + ' CR') +
@@ -366,6 +428,24 @@ function loadout(g: Game) {
 function status(mode: Mode, g: Game, best: number, record: boolean) {
   const won = mode === 'won',
     pause = mode === 'pause'
+  if (g.race) {
+    const r = g.race
+    const unlocked = g.raceBest < neonScore && g.score >= neonScore && won
+    return (
+      side +
+      `<section class="status race-results">
+      <div class="eyebrow">Route 9 &nbsp; / &nbsp; Overdrive &nbsp; / &nbsp; ${g.arena.name}</div>
+      <h1>${pause ? 'Paused' : 'Time<span class="hot">’s up</span>'}</h1>
+      <div class="stats">
+      ${stat('Score', pad(g.score, 6))}${stat(record ? 'New best' : 'Best', pad(won ? Math.max(g.score, g.raceBest) : g.raceBest, 6))}
+      ${stat('Distance', Math.round(mileage(g.player.x) - 5) + ' m')}${stat('Top chain', r.bestChain)}
+      ${stat('Roadkills', g.kills)}${stat('Jumps', r.jumps)}
+      </div>
+      <div class="eyebrow">${icon('trophy')} ${unlocked ? 'Unlocked · Neon underglow' : g.raceBest >= neonScore ? 'Neon underglow equipped' : 'Neon underglow at ' + neonScore + ' pts'}</div>
+      <nav class="stack">${pause ? key('resume', 'Resume', 'play', 'primary') + key('help', 'How to play', 'guide') + key('settings', 'Settings', 'settings') : key('retry', 'Run again', 'reload', 'primary')}
+      ${key('home', 'Main menu', 'home')}</nav></section>`
+    )
+  }
   if (mode === 'draft') {
     return (
       shade +
@@ -408,9 +488,9 @@ function status(mode: Mode, g: Game, best: number, record: boolean) {
     g.arena.name +
     ' &nbsp; / &nbsp; ' +
     (g.endless ? 'ENDLESS' : g.difficulty.name) +
-    ' &nbsp; / &nbsp; Wave ' +
-    pad(g.wave) +
-    (g.endless ? '' : ' of ' + pad(SHIFT_LENGTH)) +
+    (g.world
+      ? ' &nbsp; / &nbsp; Open world'
+      : ' &nbsp; / &nbsp; Wave ' + pad(g.wave) + (g.endless ? '' : ' of ' + pad(SHIFT_LENGTH))) +
     '</div>' +
     '<h1>' +
     line +
@@ -418,7 +498,7 @@ function status(mode: Mode, g: Game, best: number, record: boolean) {
     stat('Score', pad(g.score, 6)) +
     stat('Kills', g.kills) +
     stat('Headshots', g.headshots) +
-    stat('Top streak', g.bestChain) +
+    (g.world ? stat('Supply stops', g.world.looted.size + '/6') : stat('Top streak', g.bestChain)) +
     stat('Time', clock(g.time)) +
     stat('Earned', '+' + g.earned + ' CR') +
     '</div>' +
@@ -431,6 +511,7 @@ function status(mode: Mode, g: Game, best: number, record: boolean) {
     (pause
       ? key('resume', 'Resume', 'play', 'primary') +
         key('arsenal', 'Inventory', 'arsenal') +
+        (g.world ? key('club-open', 'Garage & jobs', 'car') : '') +
         key('help', 'How to play', 'guide') +
         key('settings', 'Settings', 'settings')
       : won
@@ -452,17 +533,42 @@ export class Menu {
   particles = find<HTMLCanvasElement>('#sparks')
   pad = find('#touch')
   hud = find('#hud')
-  private images = new Map<number, string>()
   private run?: Game
   choice = 0
   private starter = new Shop()
+  setTouchActions(g: Game) {
+    const action = g.race
+      ? 'overdrive'
+      : g.vehicle
+        ? g.world
+          ? 'touring'
+          : 'driving'
+        : g.melee
+          ? 'melee'
+          : 'firearm'
+    this.pad.classList.toggle('roaming', !!g.world)
+    this.pad.classList.toggle('sprint-race', g.world?.job?.kind === 'race')
+    if (this.pad.dataset.actionSet === action) return
+    this.pad.dataset.actionSet = action
+    this.pad.classList.toggle('racing', !!g.race)
+    this.pad.classList.toggle('driving', !!g.vehicle)
+    find('#touch .reload').setAttribute('aria-label', action === 'touring' ? 'U-turn' : 'Reload')
+    this.pad.classList.toggle('melee-active', !!g.melee && !g.vehicle)
+    find('#touch .zoom').setAttribute('aria-label', g.vehicle ? 'Look back' : g.melee ? 'Heavy swing' : 'Aim')
+    find('#touch .fire').setAttribute('aria-label', g.vehicle ? 'Handbrake' : g.melee ? 'Light swing' : 'Fire')
+  }
   constructor() {
     document.documentElement.style.setProperty('--swipe', 'url(' + swipe() + ')')
     this.pad.innerHTML =
       '<div class="stick"><div class="track"><span></span></div></div>' +
       [
+        ['club-open', 'Garage and races', 'car'],
         ['fire', 'Fire', 'aim'],
-        ['jump', 'Dash, jump, climb or search', 'dash'],
+        ['melee', 'Bat, axe or gun', 'axe'],
+        ['boost', 'Boost', 'dash'],
+        ['horn', 'Horn', 'dash'],
+        ['camera', 'Driver view', 'dash'],
+        ['jump', 'Drive, exit, dash, jump, climb or search', 'dash'],
         ['zoom', 'Aim', 'zoom'],
         ['reload', 'Reload', 'reload'],
         ['switch', 'Next weapon', 'swap'],
@@ -532,7 +638,7 @@ export class Menu {
           : '')
   }
   select(i: number) {
-    const item = GUNS[i] ?? SUPPLIES[i - GUNS.length]
+    const item = i < 0 ? meleeWeapons[-1 - i] : (GUNS[i] ?? SUPPLIES[i - GUNS.length])
     if (!item || !find('#detail')) return
     this.choice = i
     document.querySelectorAll<HTMLElement>('.weapon').forEach((btn) => {
@@ -542,7 +648,7 @@ export class Menu {
     })
     const info = find('#detail')
     info.style.setProperty('--accent', item.color)
-    info.innerHTML = detail(this.run?.shop ?? this.starter, i, this.images, this.run)
+    info.innerHTML = detail(this.run?.shop ?? this.starter, i, this.run)
   }
   show(
     mode: Mode,
@@ -551,12 +657,11 @@ export class Menu {
     best: number,
     record: boolean,
     game?: Game,
-    icons?: Map<number, string>,
     controller = false,
   ) {
     document.body.dataset.mode = mode
-    this.backdrop.hidden = !!game
-    this.particles.hidden = !!game || !prefs.motion
+    this.backdrop.hidden = !!game || mode === 'garage'
+    this.particles.hidden = !!game || !prefs.motion || mode === 'garage'
     this.hud.hidden = mode !== 'play'
     this.pad.hidden = mode !== 'play' || !touch
     this.root.hidden = mode === 'play'
@@ -568,12 +673,17 @@ export class Menu {
         this.logo +
         '">' +
         '<nav>' +
-        key('start', 'Start game', 'play', 'primary') +
+        key('world', 'Open world', 'play', 'primary') +
         '<button data-action="map" class="map"></button>' +
+        key('start', 'Survival', 'bolt') +
+        key('overdrive', 'Overdrive <small>60 SEC</small>', 'dash', 'overdrive') +
         key('arsenal', 'Catalog', 'arsenal') +
         key('help', 'How to play', 'guide') +
         key('settings', 'Settings', 'settings') +
-        '</nav></main>' +
+        '</nav></main><div class="club-shortcuts">' +
+        key('jobs', 'Races & jobs', 'trophy', 'garage-link race-link') +
+        key('dealer', 'Car shop', 'car', 'garage-link') +
+        '</div>' +
         '<div class="record">' +
         icon('trophy') +
         ' Best score <b>' +
@@ -581,9 +691,8 @@ export class Menu {
         '</b><span class="cash">Start with ' +
         startingCredits +
         ' CR</span></div>'
-    } else if (mode === 'arsenal' && icons) {
-      this.images = icons
-      html = arsenal(game?.shop ?? this.starter, game, icons)
+    } else if (mode === 'arsenal') {
+      html = arsenal(game?.shop ?? this.starter, game)
     } else if (mode === 'help') html = help(touch, controller)
     else if (mode === 'settings') html = settings(prefs, !!game)
     else if (mode === 'error')
@@ -592,7 +701,7 @@ export class Menu {
         '<section class="panel narrow"><h2>Graphics unavailable</h2><p class="intro">Dead Shift needs WebGL 2. Open this file in a browser with hardware acceleration enabled, such as Chrome, Safari or Firefox.</p>' +
         key('refresh', 'Try again', 'reload') +
         '</section>'
-    else if (game && mode !== 'play') html = status(mode, game, best, record)
+    else if (game && mode !== 'play' && mode !== 'garage') html = status(mode, game, best, record)
     if (['home', 'pause', 'lost', 'won'].includes(mode))
       html +=
         '<div class="pad-guide">' +
@@ -601,7 +710,10 @@ export class Menu {
         (mode === 'home' ? '' : '<kbd>B</kbd> Back') +
         '</div>'
     this.root.innerHTML = html
-    if (mode === 'arsenal') this.select(game?.atShop ? rack[0] : (game?.slot ?? STARTER))
+    if (mode === 'arsenal')
+      this.select(
+        game?.atShop ? rack[0] : game?.melee ? -1 - meleeWeapons.indexOf(game.melee) : (game?.slot ?? STARTER),
+      )
     if (mode === 'home') {
       this.tools(prefs)
       this.setArena(prefs)

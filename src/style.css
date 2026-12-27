@@ -67,6 +67,21 @@ body {
 body {
   isolation: isolate;
 }
+#graphics-notice:not(:empty) {
+  position: fixed;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: 92vw;
+  padding: 0.63rem 1rem;
+  z-index: 100;
+  font: 500 0.86rem var(--mono);
+  background: var(--night);
+  color: var(--teal);
+  border-left: 3px solid;
+  pointer-events: none;
+}
 button,
 input,
 select {
@@ -1685,5 +1700,247 @@ header .wave-clock {
     left: 50%;
     transform: translateX(-50%);
     font-size: 13px;
+  }
+}
+#touch .melee {
+  right: 15%;
+  bottom: 5%;
+}
+#touch.driving :is(.melee, .switch, .reload),
+#touch.melee-active .reload {
+  display: none;
+}
+#touch.driving :is(.fire, .jump, .zoom) .ico,
+#touch.melee-active .zoom .ico {
+  display: none;
+}
+#touch.driving :is(.fire, .jump, .zoom)::after,
+#touch.melee-active .zoom::after {
+  font:
+    900 15px 'Barlow Condensed',
+    sans-serif;
+}
+#touch.driving .fire::after {
+  content: 'BRAKE';
+}
+#touch.driving .jump::after {
+  content: 'EXIT';
+}
+#touch.driving .zoom::after {
+  content: 'REAR';
+}
+#touch.melee-active .zoom::after {
+  content: 'HEAVY';
+  font-size: 13px;
+}
+@media (orientation: portrait) {
+  #touch .melee {
+    right: 43%;
+    bottom: 10%;
+  }
+}
+#touch :is(.boost, .horn, .camera) {
+  display: none;
+}
+#touch.driving :is(.boost, .horn, .camera) {
+  display: grid;
+  font:
+    900 14px 'Barlow Condensed',
+    sans-serif;
+}
+#touch.driving :is(.boost, .horn, .camera) .ico {
+  display: none;
+}
+#touch.driving .boost {
+  right: 19%;
+  bottom: 39%;
+  background: #065b64bb;
+  border-color: #5fffee;
+  height: clamp(48px, 14vmin, 76px);
+  width: clamp(48px, 14vmin, 76px);
+}
+#touch.driving .horn {
+  right: 2%;
+  bottom: 43%;
+}
+#touch.driving .boost::after {
+  content: 'BOOST';
+}
+#touch.driving .horn::after {
+  content: 'HORN';
+}
+@media (orientation: portrait) {
+  #touch.driving .boost {
+    right: 28%;
+    bottom: 32%;
+  }
+  #touch.driving .horn {
+    right: 6%;
+    bottom: 43%;
+  }
+}
+
+#touch.driving .camera {
+  right: 15%;
+  bottom: 7%;
+}
+#touch.driving .camera::after {
+  content: 'CAM';
+}
+#touch[data-action-set='touring']:not(.sprint-race) .reload {
+  display: grid;
+  right: 29%;
+  bottom: 7%;
+  font:
+    900 13px 'Barlow Condensed',
+    sans-serif;
+}
+#touch[data-action-set='touring'] .reload .ico {
+  display: none;
+}
+#touch[data-action-set='touring'] .reload::after {
+  content: 'U-TURN';
+}
+@media (orientation: portrait) {
+  #touch[data-action-set='touring']:not(.sprint-race) .reload {
+    right: 50%;
+    bottom: 9%;
+  }
+  #touch.driving .camera {
+    right: 34%;
+    bottom: 9%;
+  }
+}
+
+.menu nav .overdrive {
+  color: #63f7e0;
+  background: linear-gradient(100deg, #0a666d99, #0b2437c4);
+  border-left: 3px solid currentColor;
+  transform: skewX(-7deg);
+}
+.menu nav .overdrive span {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+.overdrive small {
+  font:
+    600 0.54em 'IBM Plex Mono',
+    monospace;
+  margin-right: 1em;
+  letter-spacing: 0;
+}
+#touch.racing :is(.jump, .horn, .arsenal) {
+  display: none;
+}
+@media (orientation: landscape) {
+  .menu {
+    top: 47%;
+  }
+  .menu .logo {
+    width: calc(52 * var(--u));
+  }
+}
+@media (orientation: landscape) and (max-height: 545px) {
+  .menu .logo {
+    width: 45vh;
+  }
+}
+#touch.racing .pause {
+  top: 2%;
+  left: 29%;
+}
+@media (orientation: portrait) {
+  #touch.racing .pause {
+    left: 4%;
+    top: 10%;
+  }
+  #touch.racing .boost {
+    bottom: 13%;
+    right: 6%;
+  }
+  #touch.racing .camera {
+    left: 9%;
+    bottom: 12%;
+  }
+}
+@media (orientation: landscape) {
+  .menu {
+    gap: 1.6vh;
+    top: 46.5%;
+  }
+  .menu .logo {
+    width: calc(48 * var(--u));
+  }
+  .menu nav {
+    gap: 0.86vh;
+  }
+}
+@media (max-height: 545px) and (orientation: landscape) {
+  .menu .logo {
+    width: 41vh;
+  }
+}
+.atlas {
+  color: #fff2d6;
+  padding: 1.1vh 1vw;
+  background: linear-gradient(120deg, #082633, #18202b);
+  border-left: 3px solid var(--teal);
+  margin: 0 9px 0 4px;
+  text-transform: uppercase;
+}
+.atlas > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: clamp(14px, 2.2vh, 23px);
+}
+.atlas small {
+  font: 500 clamp(9px, 1.26vh, 14px) var(--mono);
+  color: #68ede0;
+}
+.atlas svg {
+  display: block;
+  width: 100%;
+  height: 3vh;
+}
+.atlas .pin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.pin-grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 0.42vh 0.54vw;
+  background: #2845538a;
+  font-size: clamp(13px, 1.91vh, 22px);
+}
+.pin-grid button[aria-pressed='true'],
+.pin-grid button:hover {
+  background: #8e451e;
+}
+.carried:has(.atlas) {
+  justify-content: flex-start;
+  gap: 1vh;
+}
+.carried:has(.atlas) .route-map svg {
+  height: 23vh;
+}
+.carried:has(.atlas) .route-map figcaption {
+  gap: 0.4vh;
+}
+.carried:has(.atlas) .gallery {
+  max-height: 17vh;
+  flex-shrink: 0;
+}
+@media (max-width: 640px) {
+  .atlas > div:first-child small {
+    display: none;
   }
 }

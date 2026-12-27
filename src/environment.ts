@@ -1,3 +1,8 @@
+import { buildCounty } from './countyView'
+import type { CountyPlan } from './county'
+import { isVehicle, type Car } from './driving'
+import { motorpool } from './motorpool'
+import { circuit } from './circuit'
 import { buildTowers } from './towers'
 import { SOUTH } from './district'
 import { buildStreet } from './street'
@@ -28,8 +33,6 @@ import { Ground, sky } from './sky'
 import { daylight, tint } from './lighting'
 
 const black = 0x121820,
-  glass = 0x213441,
-  trim = 0xabb5ad,
   silver = 0x777e84,
   aqua = 0x28dbd2,
   pink = 0xff3833
@@ -159,102 +162,6 @@ function palm(s: Shapes, x: number, y: number, z: number, h: number, r: () => nu
       )
   })
 }
-function vehicle(s: Shapes, t: Shapes, b: Obstacle) {
-  const van = b.type === 'van',
-    cab = b.type === 'cab',
-    wagon = b.type === 'wagon'
-  const col = van ? 0xbaad98 : cab ? 0xe29234 : wagon ? 0x3e8275 : b.x < 0 ? 0xb3362e : 0x5a7288
-  const l = (b.turn % 2 ? b.w : b.d) * 0.5,
-    w = (b.turn % 2 ? b.d : b.w) * 0.5
-  const top = b.h,
-    boot = van ? l - 0.15 : wagon ? l - 0.36 : 1.49,
-    front = van ? -1.6 : -1.31
-  const base = van ? 1.16 : 0.88
-  s.box(0, 0.4, 0, 1.84, 0.36, l * 1.89, black)
-  s.shell(0, (base + 0.33) / 2, 0, w * 2, base - 0.33, l * 2 - 0.12, 0.11, col)
-  s.box(0, base - 0.02, front - (l + front) / 2, w * 1.85, 0.085, l + front - 0.04, shade(col, 1.08))
-  s.box(0, base - 0.11, 0, 2 * w + 0.02, 0.052, 2 * l - 0.11, shade(col, 0.48))
-  s.box(0, 0.48, 0, 2 * w + 0.035, 0.08, 2 * l - 0.09, black)
-  const roofA = front + (van ? 0.36 : 0.535),
-    roofB = boot - (van ? 0.04 : wagon ? 0.15 : 0.46)
-  const ll = roofB - roofA
-  s.box(0, top - 0.022, (roofB + roofA) * 0.5, 2 * w * 0.83, 0.089, ll + 0.11, col)
-  for (const side of [-1, 1]) {
-    const a = side * w * 0.95,
-      c = side * w * 0.815
-    s.face(
-      [
-        [a, base, front],
-        [c, top, roofA],
-        [c, top, roofB],
-        [a, base, boot],
-      ],
-      glass,
-    )
-    if (van) s.box(side * (w - 0.09), 1.765, 0.76, 0.09, 1.4, l * 1.13, col)
-    for (const [za, zb] of [
-      [front, roofA],
-      [0.21, 0.21],
-      [boot, roofB],
-    ]) {
-      s.rod([a, base, za], [c, top, zb], 0.06, col, 0.064, 5)
-    }
-    s.box(a, base, 0, 0.043, 0.058, 2 * l - 0.3, trim)
-    for (const k of [-1, 1]) {
-      const z = k * l * 0.615
-      s.rod([side * (w - 0.26), 0.35, z], [side * (w + 0.028), 0.35, z], 0.363, 0x12131a, 0.363, 14)
-      s.rod([side * w, 0.35, z], [side * (w + 0.044), 0.35, z], 0.217, silver, 0.217, 12)
-      s.rod([side * w, 0.35, z], [side * (w + 0.053), 0.35, z], 0.129, 0x32353e, 0.129, 10)
-      s.rod([side * w, 0.35, z], [side * (w + 0.061), 0.35, z], 0.07, trim, 0.07, 8)
-    }
-    s.box(side * (w + 0.025), base + 0.064, -0.88, 0.242, 0.134, 0.164, black, 0, 0.26 * side)
-    for (const z of [-0.03, 0.98]) s.box(side * (w + 0.013), base - 0.147, z, 0.028, 0.047, 0.246, silver)
-    for (const z of [-1.25, 0.18, 1.44])
-      s.box(side * (w + 0.012), 0.628, z, 0.024, 0.31, 0.019, shade(col, 0.38))
-    for (let i = 0; i < 4; i++)
-      s.box(
-        side * (w + 0.018),
-        0.572 + i * 0.049,
-        0.76 + i * 0.04,
-        0.02,
-        0.025,
-        0.45 - 0.06 * i,
-        0x592a29,
-        -0.38,
-      )
-  }
-  for (const k of [-1, 1]) {
-    const a = k < 0 ? front : boot,
-      c = k < 0 ? roofA : roofB
-    s.face(
-      [
-        [-w * 0.95, base, a],
-        [-w * 0.815, top, c],
-        [w * 0.815, top, c],
-        [w * 0.95, base, a],
-      ],
-      van && k > 0 ? col : glass,
-    )
-    s.shell(0, 0.385, k * (l - 0.056), 2 * w, 0.16, 0.216, 0.036, 0x454b51)
-    s.box(0, 0.46, k * (l + 0.048), 0.49, 0.156, 0.046, 0xc39b60)
-    s.box(0, 0.704, k * (l - 0.049), 1.93, 0.263, 0.044, black)
-    for (let j = 0; j < 4; j++) s.box(0, 0.612 + j * 0.055, k * (l - 0.019), 0.94, 0.017, 0.046, silver)
-    for (const side of [-1, 1]) {
-      const light = k > 0 ? 0xb22321 : cab ? 0xffdf93 : 0x968e74
-      t.box(side * 0.716, 0.704, k * (l + 0.012), 0.389, 0.176, 0.042, light)
-      s.box(side * 0.718, 0.704, k * (l + 0.036), 0.027, 0.19, 0.028, black)
-    }
-  }
-  if (cab) {
-    s.box(0, top + 0.091, 0, 0.62, 0.186, 0.324, black)
-    t.box(0, top + 0.123, 0, 0.536, 0.145, 0.331, 0xffce76)
-    for (const side of [-1, 1])
-      for (let j = 0; j < 19; j++)
-        s.box((w + 0.012) * side, 0.616 + 0.064 * (j % 2), -0.86 + 0.092 * j, 0.033, 0.061, 0.092, black)
-  }
-  for (let j = 0; j < 5; j++)
-    s.box(-0.18 - 0.128 * j, base + 0.033, front - 0.395, 0.057, 0.023, 0.4 + 0.063 * j, 0x521b20, 0, 0.32)
-}
 function crate(s: Shapes, x: number, y: number, z: number, a: number) {
   s.box(x, y + a * 0.5, z, a * 0.962, a * 0.94, a * 0.962, 0x70402b)
   for (const side of [-1, 1]) {
@@ -275,12 +182,6 @@ function prop(parent: T.Group, s: Shapes, t: Shapes, b: Obstacle, r: () => numbe
   switch (b.type) {
     case 'booth':
       ticketBooth(parent, s, t)
-      break
-    case 'wagon':
-    case 'car':
-    case 'cab':
-    case 'van':
-      vehicle(s, t, b)
       break
     case 'crate':
       crate(s, 0, 0, 0, b.w)
@@ -570,10 +471,14 @@ export class Environment {
   private cinema?: ReturnType<typeof driveIn>
   private towers: ReturnType<typeof buildTowers>
   private street: ReturnType<typeof buildStreet>
+  private county?: ReturnType<typeof buildCounty>
+  private fleet: ReturnType<typeof motorpool>
+  private gates: ReturnType<typeof circuit>
   private venue: ReturnType<typeof westVenue>
   constructor(
-    scene: T.Scene,
+    private scene: T.Scene,
     readonly arena: Layout = MOTEL,
+    quality = 2,
   ) {
     const rand = rng(363),
       s = new Shapes(),
@@ -582,7 +487,7 @@ export class Environment {
     scene.fog = this.fog
     const cinema = arena.theme === 'cinema'
     this.sky = sky(scene, cinema)
-    this.ground = new Ground(scene, arena)
+    this.ground = new Ground(scene, arena, quality)
     scene.add(this.ambient)
     this.fill.position.set(3, 8, 12)
     scene.add(this.fill)
@@ -591,21 +496,25 @@ export class Environment {
     this.sun.castShadow = true
     const shadow = this.sun.shadow
     Object.assign(shadow.camera, { left: -43, right: 54, bottom: -36, top: 42, near: 0.1, far: 126 })
+    shadow.camera.updateProjectionMatrix()
     shadow.mapSize.set(2048, 2048)
     shadow.bias = -0.00036
     shadow.normalBias = 0.031
-    scene.add(this.sun)
+    scene.add(this.sun, this.sun.target)
     if (cinema) this.cinema = driveIn(scene)
     else {
       this.doors = buildLodges(scene, rand)
-      roadside(location(scene, WEST.edge - 0.35, 0, pi * 0.5), rand)
+      roadside(location(scene, WEST.edge - 0.35, -18.6, pi * 0.5), rand)
     }
     forecourt(scene, rand, cinema)
+    this.fleet = motorpool(scene, arena.fleet())
+    this.gates = circuit(scene, cinema)
     this.venue = westVenue(scene, cinema)
     this.towers = buildTowers(scene, arena)
     this.street = buildStreet(scene, arena)
     storefront(scene)
     for (const b of arena.props) {
+      if (isVehicle(b)) continue
       if (b.type === 'sign') makeSign(location(scene, b.x, b.z, 0.237))
       else if (b.type !== 'wall' && b.type !== 'column') {
         const group = location(scene, b.x, b.z, b.turn * pi * 0.5)
@@ -647,6 +556,9 @@ export class Environment {
     lamp(-24.4, 3.5, 1.7, 0xff4616, 54, 15)
     lamp(20.6, 3.73, -6, 0x2effee, 33, 10)
   }
+  prepareCounty(plan: CountyPlan) {
+    this.county ??= buildCounty(this.scene, plan, !!this.cinema)
+  }
   update(
     cam: T.PerspectiveCamera,
     time: number,
@@ -656,7 +568,15 @@ export class Environment {
     vaultActive = true,
     caches: Cache[] = [],
     relays: number[] = [],
+    cars?: Car[],
+    passed?: Set<number>,
+    plan?: CountyPlan,
+    gore = true,
   ) {
+    this.county?.(cam.position, time, caches, !!plan)
+    this.ground.road.update(cam.position.x, !!plan)
+    this.fleet(cam.position, cars, gore)
+    this.gates(passed, !!plan)
     this.towers(time, cam.position, relays)
     this.street(time, caches, cam.position)
     this.doors?.(panels)
@@ -675,13 +595,17 @@ export class Environment {
       this.signs[4].intensity = 33 + night * 19
     }
     tint(this.fog.color, 0x9b525c, 0x292347, 0x591429, night, red)
-    this.fog.density = 0.0148 + 0.004 * night
+    this.fog.density = plan && cam.position.x < WEST.edge ? 0.0118 + night * 0.0015 : 0.0148 + 0.004 * night
     tint(this.ambient.color, 0xffedf0, 0x8eabff, 0xb9a0e9, night, red)
     tint(this.ambient.groundColor, 0xbc817f, 0x815876, 0x983347, night, red)
     tint(this.fill.color, 0x86c3fc, 0x6095eb, 0xfc555b, night, red)
     tint(this.sun.color, 0xffae63, 0x738eee, 0xff4616, night, red)
     this.ambient.intensity = 1.06 - night * 0.12
     this.sun.intensity = 3.1 - night * 1.28 + red * 0.7
+    const x = Math.min(0, Math.round(cam.position.x / 2) * 2 + 12),
+      z = Math.round(cam.position.z / 2) * 2 - 8
+    this.sun.target.position.set(x, 0, z)
+    this.sun.position.set(x + 16, 28, z - 46)
     this.fill.intensity = 0.93 - night * 0.05
   }
 }

@@ -56,6 +56,15 @@ export async function stability(page) {
     await act('home')
   }
   assert.deepEqual(frames[5], frames[3])
+  const targets = () =>
+    page.evaluate(() => {
+      const { view, prefs } = window.inspectGame()
+      const stages = [...view.stages.values()]
+      const shared = new Set(stages.map((s) => s.environment.sun.shadow.map))
+      const atlas = stages.map((s) => s.environment.ground.surface.material.map.image.width)
+      return [shared.size, view.env.sun.shadow.map.width, ...atlas, prefs.quality]
+    })
+  assert.deepEqual(await targets(), [1, 1536, 2240, 2240, 1])
   console.log('Stable GPU resource counts on repeated map changes', JSON.stringify(frames))
   await page.mouse.wheel(0, 135)
   await page.waitForFunction(() => window.inspectGame().game.slot === 12)
@@ -66,6 +75,8 @@ export async function stability(page) {
     await act('back')
     await act('resume')
     await page.waitForFunction((q) => window.inspectGame().view.renderer.shadowMap.enabled === q > 0, q)
+    const width = [1344, 2240, 3584][q]
+    assert.deepEqual(await targets(), [1, [1, 1536, 2048][q], width, width, q])
     await page.keyboard.press('p')
     await mode('pause')
     const time = await page.evaluate(() => window.inspectGame().game.time)
@@ -73,6 +84,10 @@ export async function stability(page) {
     assert.equal(await page.evaluate(() => window.inspectGame().game.time), time)
   }
   await act('resume')
+  assert.equal(
+    await page.evaluate(() => window.inspectGame().view.renderer.getContext().isContextLost()),
+    false,
+  )
   const supported = await page.evaluate(() => {
     const ext = window.inspectGame().view.renderer.getContext().getExtension('WEBGL_lose_context')
     if (!ext) return false
@@ -82,15 +97,21 @@ export async function stability(page) {
   })
   if (supported) {
     await mode('pause')
+    await page.keyboard.press('p')
+    assert.equal(await page.getAttribute('body', 'data-mode'), 'pause')
+    assert.match(await page.locator('#graphics-notice').textContent(), /restoring/i)
     await page.evaluate(() => window.restoreGameContext())
     await page.waitForFunction(() => !window.inspectGame().view.renderer.getContext().isContextLost())
-    await page.waitForTimeout(300)
+    await page.waitForFunction(() => window.inspectGame().view.quality === 0)
+    assert.match(await page.locator('#graphics-notice').textContent(), /performance/i)
     await act('resume')
     await mode('play')
     await page.waitForTimeout(400)
     await page.screenshot({ path: '.test/restored.jpg', quality: 95 })
     const memory = await page.evaluate(() => ({ ...window.inspectGame().view.renderer.info.memory }))
     assert.ok(memory.geometries > 8 && memory.textures > 5)
+    assert.deepEqual(await targets(), [1, 1, 1344, 1344, 1])
+    assert.equal(await page.evaluate(() => window.inspectGame().view.renderer.shadowMap.enabled), false)
     console.log('Recovered WebGL context and resumed', JSON.stringify(memory))
   }
   await page.evaluate(() => window.dispatchEvent(new Event('blur')))

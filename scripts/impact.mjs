@@ -1,16 +1,24 @@
-// Render the eight alternate arcade cues into a copy of the Audacity mix.
+// Render the alternate arcade cues into a copy of the Audacity mix.
 // Each recipe is synthesized from a fixed seed, so rerunning this is idempotent.
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { GUNS } from '../src/content.ts'
 import { rng, TAU } from '../src/math.ts'
-const wav = readFileSync('audio/shots.wav')
+let wav = readFileSync('audio/shots.wav')
 const start = wav.indexOf('data') + 8,
   rate = wav.readUInt32LE(24)
 assert.equal(rate, 44100)
+if (wav.length - start === 28 * 2 * rate) {
+  wav = Buffer.concat([wav, Buffer.alloc(3 * 2 * rate)])
+  wav.writeUInt32LE(wav.length - 8, 4)
+  wav.writeUInt32LE(wav.length - start, start - 4)
+}
 assert.equal(wav.length - start, GUNS.length * 2 * rate)
 // Bass, midrange, decay, early reflections, pitch of the metal accents
 const styles = {
+  coyote: [85, 311, 0.082, 0.091, 1293],
+  breach: [48, 135, 0.13, 0.037, 681],
+  volta: [123, 338, 0.043, 0.058, 1708],
   eagle: [93, 325, 0.068, 0.039, 1472],
   pump: [62, 187, 0.119, 0.067, 913],
   riot: [69, 205, 0.098, 0.052, 790],
@@ -72,6 +80,12 @@ for (const [index, g] of GUNS.entries()) {
     tone(0.024, 0.068, 1270, 26, 0.094)
   } else {
     noise(0.03, 3.84, 52, 612, len, 0.008)
+    if (g.id === 'volta') tone(0.008, 0.5, 818, 1832, 0.083, 0.052)
+    if (g.id === 'coyote') {
+      snap(0.182, 1.2, 1095)
+      snap(0.239, 0.97, 747)
+    }
+    if (g.id === 'breach') noise(0.055, 1.66, 122, 1650, 0.151, 0.013)
     if (g.id === 'twin') snap(0.021, 1.84, metal * 0.73)
     if (g.id === 'ember') noise(0.079, 1.8, 60, 1530, 0.132, 0.013)
     if (g.pump) {

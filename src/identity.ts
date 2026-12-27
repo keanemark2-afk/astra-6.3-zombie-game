@@ -143,6 +143,8 @@ export function swipe() {
 }
 export function icon(name: string) {
   const shapes: Record<string, string> = {
+    car: '<path d="M3 11L5 5Q6 4 7 4H17Q18 4 19 5L21 11M3 11H21V18H3ZM5 18V20M19 18V20M6 14H8M16 14H18M2 9H4M20 9H22"/>',
+    axe: '<path d="M3 20L16 3L19 5L6 22ZM13 8Q17 13 17 16Q21 13 22 9L17 5Z"/>',
     location:
       '<path d="M20 10C20 16 12 22 12 22S4 16 4 10A8 8 0 1 1 20 10Z"/><circle cx="12" cy="10" r="2.5"/>',
     zoom: '<circle cx="10" cy="10" r="7"/><path d="M15 15L22 22M6 10H14M10 6V14"/>',

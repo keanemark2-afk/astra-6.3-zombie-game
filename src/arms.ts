@@ -1,3 +1,4 @@
+import { handTools } from './handtools'
 import * as T from 'three'
 import { GUNS, type Gun, type GunID } from './content'
 import type { Game } from './game'
@@ -11,12 +12,14 @@ const coal = 0x121b23,
   rubber = 0x14151b,
   brass = 0xf89e36
 type Model = { base: T.Group; spinner: T.Group; tip: T.Vector3; top: number }
-const masks = new Map<number, string>()
 const finish = metal.clone()
 weather(finish, 2.43, 0.29)
 
 const compactGun = (id: GunID) => ['ace', 'buzz', 'service', 'leech', 'eagle', 'magnum'].includes(id)
 const lengths: Record<GunID, number> = {
+  coyote: 0.78,
+  volta: 0.53,
+  breach: 0.51,
   rattler: 0.55,
   ace: 0.205,
   riot: 0.63,
@@ -141,7 +144,54 @@ function forge(g: Gun): Model {
       s.rod([x * 1.19, 0.008, z], [x * 1.206, 0.008, z], 0.004, rubber, 0.004, 6)
     }
   }
-  if (id === 'rattler') {
+  if (id === 'coyote') {
+    const walnut = 0x85462c
+    shells(0, 0.026, -0.064, 0.132, 0.128, 0.39, 0.018, walnut)
+    tube(0, 0.05, -0.18, -length, 0.032, gunmetal)
+    tube(0, -0.018, -0.2, -0.675, 0.029, steel)
+    shells(0, -0.019, -0.361, 0.112, 0.091, 0.25, 0.014, walnut)
+    for (const z of [-0.21, -0.48, -0.653]) shells(0, 0.015, z, 0.116, 0.139, 0.022, 0.014, brass)
+    for (const x of [-0.072, 0.072]) {
+      s.box(x, 0.02, -0.044, 0.017, 0.096, 0.315, brass)
+      for (let j = 0; j < 6; j++) tube(x, -0.018, -0.27 - 0.037 * j, -0.295 - 0.037 * j, 0.014, brass)
+    }
+    s.rod([0, -0.133, 0.036], [0, -0.117, -0.084], 0.012, brass)
+    sight(0.051, 0.104)
+    e.box(0, 0.107, -0.721, 0.009, 0.056, 0.016, light)
+  } else if (id === 'breach') {
+    shells(0, 0.012, -0.06, 0.192, 0.165, 0.32, 0.027, 0x97270e)
+    for (const k of [-1, 1]) {
+      tube(k * 0.046, 0.023, -0.16, -length, 0.045, gunmetal)
+      for (let j = 0; j < 6; j++) {
+        const z = -0.212 - j * 0.051
+        tube(k * 0.046, 0.023, z, z - 0.018, 0.05, coal)
+        e.rod([k * 0.046, 0.023, z], [k * 0.046, 0.023, z + 0.006], 0.049, color)
+      }
+      for (let j = 0; j < 4; j++) {
+        const z = 0.059 - j * 0.067
+        s.rod([k * 0.1, -0.061, z], [k * 0.1, 0.049, z], 0.025, 0xc53515)
+        s.rod([k * 0.1, 0.049, z], [k * 0.1, 0.074, z], 0.026, brass)
+      }
+    }
+    shells(0, -0.049, -0.303, 0.169, 0.075, 0.189, 0.024, rubber)
+    ribs(0.062, 8, 0.102)
+    sight(0.015, 0.116)
+  } else if (id === 'volta') {
+    shells(0, 0.025, -0.084, 0.158, 0.129, 0.347, 0.028, 0x453672)
+    for (const side of [-1, 1]) {
+      const x = side * 0.081
+      tube(x, 0.029, -0.015, -length, 0.039, coal, 6)
+      e.rod([x, 0.029, -0.025], [x, 0.029, -length + 0.045], 0.033, light, 0.05, 6)
+      for (let j = 0; j < 7; j++) {
+        const z = -0.095 - j * 0.059
+        tube(x, 0.029, z, z - 0.026, 0.056, j % 2 ? ivory : gunmetal, 6)
+      }
+      e.box(x, 0.064, 0.079, 0.009, 0.024, 0.064, color)
+    }
+    tube(0, 0.02, -0.11, -length, 0.041, steel)
+    ribs(0.075, 9, 0.098)
+    sight(0.028, 0.127)
+  } else if (id === 'rattler') {
     shells(0, 0.028, -0.035, 0.158, 0.121, 0.299, 0.022, color)
     shells(0, 0.029, -0.049, 0.159, 0.12, 0.196, 0.02, ink)
     shells(0, 0.021, -0.25, 0.134, 0.115, 0.216, 0.018, gunmetal)
@@ -595,7 +645,7 @@ function hands(short: boolean) {
   }
   return { rig, support }
 }
-function setupLight(scene: T.Scene) {
+export function setupLight(scene: T.Scene) {
   scene.add(new T.HemisphereLight(0xffefd7, 0xffdccb, 1.48))
   const key = new T.DirectionalLight(0xffb585, 3.2)
   key.position.set(-1, 3, -3)
@@ -610,6 +660,7 @@ function setupLight(scene: T.Scene) {
 export class Arms {
   scene = new T.Scene()
   cam = new T.PerspectiveCamera(59, 16 / 9, 0.013, 4)
+  private tools = handTools(this.scene)
   private holder = new T.Group()
   private models = new Map<number, Model>()
   private gloves = [hands(false), hands(true)]
@@ -648,6 +699,8 @@ export class Arms {
     this.cam.aspect = aspect
     this.cam.fov = aspect > 1.33 ? 59 : Math.min(82, 59 * Math.pow(1.33 / aspect, 0.52))
     this.cam.updateProjectionMatrix()
+    this.holder.visible = !g.melee
+    this.tools(g, aspect, motion)
     const reload = Math.sin((Math.PI * g.reloadLeft) / g.reloadTime) * (g.gun.pump ? 0.35 : 1)
     const cycle = clamp(1 - (g.cooldown * g.rate) / g.gun.interval, 0, 1)
     const pump = g.gun.pump ? Math.sin(Math.PI * clamp((cycle - 0.18) / 0.62, 0, 1)) : 0
@@ -706,48 +759,5 @@ export class Arms {
     if (!this.scene.visible) return
     renderer.clearDepth()
     renderer.render(this.scene, this.cam)
-  }
-  // Orthographic catalogue art always matches the selected in-game model.
-  icons(renderer: T.WebGLRenderer) {
-    if (masks.size === GUNS.length) return masks
-    const scene = new T.Scene()
-    setupLight(scene)
-    const cam = new T.OrthographicCamera(-0.59, 0.59, 0.238, -0.238, 0.01, 8)
-    const w = 520,
-      h = 210
-    const target = new T.WebGLRenderTarget(w, h)
-    target.texture.colorSpace = T.SRGBColorSpace
-    const canvas = document.createElement('canvas')
-    canvas.width = w
-    canvas.height = h
-    const ctx = canvas.getContext('2d')!
-    const depth = renderer.getClearAlpha(),
-      c = renderer.getClearColor(new T.Color())
-    renderer.setRenderTarget(target)
-    renderer.setClearColor(0, 0)
-    for (const i of GUNS.keys()) {
-      const m = this.model(i).base.clone()
-      scene.add(m)
-      const bounds = new T.Box3().setFromObject(m),
-        center = bounds.getCenter(new T.Vector3()),
-        size = bounds.getSize(new T.Vector3())
-      cam.position.copy(center).add(new T.Vector3(-2.16, 0.68, 0.75))
-      cam.lookAt(center)
-      cam.zoom = Math.min(1.16 / size.z, 0.405 / (size.y + 0.15 * size.x))
-      cam.updateProjectionMatrix()
-      renderer.clear()
-      renderer.render(scene, cam)
-      const buffer = new Uint8Array(w * h * 4)
-      renderer.readRenderTargetPixels(target, 0, 0, w, h, buffer)
-      const im = ctx.createImageData(w, h)
-      for (let j = 0; j < h; j++) im.data.set(buffer.subarray(j * w * 4, (j + 1) * w * 4), (h - 1 - j) * w * 4)
-      ctx.putImageData(im, 0, 0)
-      masks.set(i, canvas.toDataURL())
-      scene.remove(m)
-    }
-    renderer.setRenderTarget(null)
-    renderer.setClearColor(c, depth)
-    target.dispose()
-    return masks
   }
 }

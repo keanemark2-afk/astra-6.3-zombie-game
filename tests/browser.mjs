@@ -1,3 +1,11 @@
+import { crashes } from './crashes.mjs'
+import { impact } from './impact.mjs'
+import { club, clubTouch, fleet } from './club.mjs'
+import { world } from './world.mjs'
+import { overdrive } from './overdrive.mjs'
+import { drivePreview } from './drivePreview.mjs'
+import { freeway, cabin } from './freeway.mjs'
+import { driving } from './driving.mjs'
 import { heights } from './heights.mjs'
 import { street } from './street.mjs'
 import { motel } from './motel.mjs'
@@ -47,10 +55,29 @@ try {
     hasTouch: flag('mobile'),
     offline: !flag('webkit'),
   })
+  // Chromium can run its normal real-time mixer without a physical audio
+  // device. All decoding, gains, timing and analyser checks are unchanged.
+  if (flag('no-speakers')) {
+    await page.addInitScript(() => {
+      const NativeAudio = window.AudioContext
+      window.AudioContext = class extends NativeAudio {
+        constructor(options) {
+          super({ ...options, sinkId: { type: 'none' } })
+          if (this.sinkId?.type !== 'none') throw new Error('Silent audio output unavailable')
+        }
+      }
+    })
+  }
   await page.route(/^https?:/, (route) => route.abort())
   page.on('console', (msg) => {
     if (msg.text().includes('GL Driver Message')) return
-    if (msg.type() === 'error') errors.push(msg.text())
+    // ANGLE reports some fatal allocation failures as console warnings.
+    // A later successful action must not hide a dropped graphics context.
+    if (
+      msg.type() === 'error' ||
+      /OUT_OF_MEMORY|failed to allocate host memory|WebGL: INVALID_OPERATION/i.test(msg.text())
+    )
+      errors.push(msg.text())
     console.log(msg.type(), msg.text().slice(0, 1200))
   })
   page.on('pageerror', (e) => {
@@ -69,6 +96,20 @@ try {
       await page.screenshot({ path: '.test/view' + i + '.jpg', quality: 94 })
     }
   } else if (prod) await production(page)
+  else if (flag('club-touch')) await clubTouch(page)
+  else if (flag('fleet')) await fleet(page)
+  else if (flag('crash')) await crashes(page)
+  else if (flag('impact')) await impact(page)
+  else if (flag('club') || flag('club-art')) await club(page, flag('club-art'))
+  else if (flag('club-preview')) await drivePreview(page, false, true, true)
+  else if (flag('world-preview')) await drivePreview(page, false, true)
+  else if (flag('race-preview')) await drivePreview(page, true)
+  else if (flag('drive-preview')) await drivePreview(page)
+  else if (flag('world')) await world(page)
+  else if (flag('overdrive')) await overdrive(page)
+  else if (flag('cabin')) await cabin(page)
+  else if (flag('freeway')) await freeway(page)
+  else if (flag('driving')) await driving(page)
   else if (flag('motel')) await motel(page)
   else if (flag('heights')) await heights(page)
   else if (flag('street')) await street(page)
@@ -83,6 +124,11 @@ try {
   else await exercise(page)
   assert.deepEqual(errors, [])
 } finally {
-  await browser.close()
-  if (sandbox) await rm(sandbox, { recursive: true })
+  // Stop the animation loop, WebGL and audio before closing the browser process.
+  try {
+    await Promise.all(browser.contexts().map((context) => context.close()))
+  } finally {
+    await browser.close()
+    if (sandbox) await rm(sandbox, { recursive: true })
+  }
 }

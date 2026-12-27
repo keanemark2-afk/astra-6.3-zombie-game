@@ -117,6 +117,9 @@ export type GunID =
   | 'eagle'
   | 'magnum'
   | 'whiteout'
+  | 'volta'
+  | 'coyote'
+  | 'breach'
 export interface Gun {
   id: GunID
   name: string
@@ -622,6 +625,59 @@ export const GUNS: Gun[] = [
     zoom: 1.23,
     reach: 27,
     tags: ['Pump action', 'Slow'],
+  },
+  {
+    id: 'coyote',
+    name: 'Coyote',
+    type: 'Lever rifle',
+    description: 'Hard-hitting long rifle. A headshot puts one round back in the magazine from your reserve.',
+    color: '#ffb14f',
+    damage: 121,
+    interval: 0.445,
+    capacity: 9,
+    stock: 72,
+    reload: 1.47,
+    spread: 0.0018,
+    recoil: 0.71,
+    zoom: 2.32,
+    reach: 105,
+    tags: ['Headshot reload', 'Precision'],
+  },
+  {
+    id: 'breach',
+    name: 'Backdraft',
+    type: 'Incendiary scattergun',
+    description: 'A wide, seven-pellet blast that sets targets ablaze and throws them back.',
+    color: '#ff5e34',
+    damage: 25,
+    pellets: 7,
+    interval: 0.54,
+    capacity: 8,
+    stock: 64,
+    reload: 1.78,
+    spread: 0.125,
+    recoil: 1.08,
+    zoom: 1.22,
+    reach: 32,
+    tags: ['Ignite', 'Knockback'],
+  },
+  {
+    id: 'volta',
+    name: 'Volta',
+    type: 'Arc carbine',
+    description:
+      'Pierce a line of enemies and discharge chain lightning from the first target every fourth shot.',
+    color: '#9c93ff',
+    damage: 37,
+    interval: 0.137,
+    capacity: 28,
+    stock: 168,
+    reload: 1.61,
+    spread: 0.009,
+    recoil: 0.19,
+    zoom: 1.67,
+    reach: 70,
+    tags: ['Piercing', 'Chain lightning'],
   },
 ]
 export const STARTER = GUNS.findIndex((g) => g.id === 'service')

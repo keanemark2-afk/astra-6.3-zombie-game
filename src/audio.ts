@@ -1,3 +1,5 @@
+import { Mix } from './mix'
+import type { Car } from './driving'
 import { top, towerAt } from './heights'
 import shots from '../audio/shots.wav'
 import { bossWave, GUNS, type Gun, type Options } from './content'
@@ -52,6 +54,7 @@ export class Sound {
         }
         this.music = a.createGain()
         this.music.connect(this.master)
+        this.mix = new Mix(a, this.bus, this.music)
         this.noise = a.createBuffer(1, a.sampleRate * 2, a.sampleRate)
         const data = this.noise.getChannelData(0)
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
@@ -153,7 +156,10 @@ export class Sound {
     }
     const voice = ctx.createBufferSource()
     voice.buffer = this.shots[k]
-    voice.connect(this.bus)
+    const dry = ctx.createGain()
+    dry.gain.value = 0.76
+    voice.connect(dry).connect(this.bus)
+    let indoor = false
     if (game) {
       voice.playbackRate.value = 0.966 + Math.random() * 0.068
       if (g.id === 'gale') voice.playbackRate.value *= 0.88 + 0.19 * game.spin
@@ -166,8 +172,10 @@ export class Sound {
         (p.y === 0 && insideBuilding(game.arena.buildings, p)) ||
         (game.arena.multi && p.y < 2 * storey && (p.z < -19 || p.x > 23))
       )
-        voice.connect(this.room)
+        indoor = true
     }
+    if (indoor) dry.connect(this.room)
+    this.mix?.gun(g, voice.playbackRate.value, indoor ? this.room : undefined)
     voice.start()
     if (g.id === 'arc' || g.id === 'storm') {
       for (let i = 0; i < 4; i++) this.tone('sawtooth', 1850 + i * 300, 84, 0.105, 0.11, i * 0.03)
@@ -183,11 +191,69 @@ export class Sound {
     if (g.id === 'magnum' && game?.ammo.rounds === 0) this.tone('triangle', 1250, 178, 0.41, 0.32, 0.035)
     if (g.id === 'whiteout') this.tone('noise', 1280, 5490, 0.42, 0.36, 0.04)
   }
+  private mix?: Mix
+  engine(car?: Car, g?: Game) {
+    this.mix?.traffic(this.prefs.muted ? undefined : g)
+    this.mix?.engine(this.prefs.muted ? undefined : car)
+  }
   play(name: Sfx, k = 1, pan = 0) {
     if (!this.ctx || this.prefs.muted) return
+    if (this.mix?.effect(name, k, pan)) {
+      if (
+        [
+          'ignition',
+          'foot',
+          'select',
+          'wave',
+          'loaded',
+          'swap',
+          'reload',
+          'door',
+          'growl',
+          'boss',
+          'snarl',
+          'howl',
+          'swing',
+          'gear',
+          'horn',
+          'charge',
+          'spit',
+          'inhale',
+          'pounce',
+          'lost',
+          'clear',
+          'victory',
+        ].includes(name)
+      )
+        return
+      k *= 0.42
+    }
     const t = (w: Wave, f: number, to: number, l: number, v: number, d = 0, a = 0.003, cut = 0) =>
       this.tone(w, f, to, l, v * k, d, pan, false, a, cut)
     switch (name) {
+      case 'ignition':
+        t('sawtooth', 41, 130, 0.36, 0.36, 0, 0.06, 365)
+        t('noise', 616, 162, 0.29, 0.34)
+        t('triangle', 142, 44, 0.51, 0.46, 0.19)
+        break
+      case 'crash':
+        t('noise', 2450, 110, 0.45, 0.82)
+        t('sine', 160, 31, 0.41, 0.89)
+        t('square', 290, 48, 0.28, 0.32, 0.03, 0.002, 420)
+        break
+      case 'swing':
+        t('noise', 231, 1462, 0.29, 0.31, 0, 0.094)
+        break
+      case 'chop':
+      case 'crack':
+        t('noise', 3020, 273, 0.177, 0.59)
+        t('sine', 203, 49, 0.24, 0.67)
+        t('triangle', name === 'crack' ? 533 : 115, 76, 0.22, 0.36)
+        if (name === 'chop') t('sine', 1161, 863, 0.285, 0.108, 0.033)
+        break
+      case 'bolt':
+        t('sine', 765, 1350, 0.11, 0.18)
+        break
       case 'select':
         t('triangle', 440, 621, 0.136, 0.19)
         t('sine', 829, 659, 0.152, 0.14, 0.047)
@@ -365,7 +431,8 @@ export class Sound {
     }
   }
   event(e: GameEvent, g: Game) {
-    if (e.type === 'shot') this.fire(e.gun, g)
+    if (e.type === 'crash' && !this.prefs.muted) this.mix?.impact(e.hit, g)
+    else if (e.type === 'shot') this.fire(e.gun, g)
     else if (e.type === 'sound') {
       // The pump cue includes its own timed metallic accents. The synth is a fallback.
       if (e.name === 'pump' && this.shots) return
@@ -374,16 +441,21 @@ export class Sound {
       if (e.p) {
         const p = g.player,
           d = dist(e.p, p)
-        pan = clamp(((e.p.x - p.x) * Math.cos(p.yaw) - (e.p.z - p.z) * Math.sin(p.yaw)) / (d || 1), -0.94, 0.94)
+        pan = clamp(
+          ((e.p.x - p.x) * Math.cos(g.cameraYaw) - (e.p.z - p.z) * Math.sin(g.cameraYaw)) / (d || 1),
+          -0.94,
+          0.94,
+        )
         k = clamp(7 / (d + 2), 0.18, 1)
       }
+      if (e.name === 'crash' && g.vehicle && !g.race) k *= 0.21 + 0.86 * g.vehicle.damage.shock
       this.play(e.name, k, pan)
     }
   }
   // An eight-bar minor-key vamp with a second, faster layer for later waves.
   score(wave = 0) {
     const a = this.ctx
-    if (!a || this.prefs.muted || !this.prefs.music || a.state !== 'running') return
+    if (!a || this.mix?.driving || this.prefs.muted || !this.prefs.music || a.state !== 'running') return
     const step = 60 / (wave === 0 ? 80 : bossWave(wave) ? 128 : 101 + Math.min(14, wave * 2)) / 4
     if (this.last < a.currentTime - 0.15) this.last = a.currentTime
     while (this.last < a.currentTime + 0.106) {

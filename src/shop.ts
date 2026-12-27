@@ -54,6 +54,9 @@ export const prices: Record<GunID, number> = {
   eagle: 165,
   magnum: 210,
   whiteout: 390,
+  coyote: 240,
+  breach: 340,
+  volta: 525,
 }
 export const resale = (id: GunID) => Math.floor(prices[id] / 2)
 
@@ -85,12 +88,21 @@ export const SUPPLIES = [
     description: 'Restore your armor to 50. It absorbs damage before you lose health.',
   },
 ] as const
-// A wallet belongs to one shift, including its wave breaks and endless mode.
+// Survival keeps a shift wallet. Open World shares a balance with the motor club.
 export class Shop {
-  credits = startingCredits
+  constructor(private wallet = { credits: startingCredits }) {}
+  get credits() {
+    return this.wallet.credits
+  }
+  set credits(n: number) {
+    this.wallet.credits = n
+  }
   private owned = new Set<GunID>([GUNS[STARTER].id])
   owns(slot: number) {
     return this.owned.has(GUNS[slot]?.id)
+  }
+  grant(slot: number) {
+    this.owned.add(GUNS[slot].id)
   }
   buy(slot: number) {
     const gun = GUNS[slot]

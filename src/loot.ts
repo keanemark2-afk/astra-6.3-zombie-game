@@ -1,3 +1,4 @@
+import type { GunID } from './content'
 import { levelNames, type Tower } from './heights'
 import type { Building } from './district'
 import { lodges, storey, world } from './motel'
@@ -7,6 +8,8 @@ import type { Vec } from './math'
 export type CaseSite = Vec & { yaw: number; label: string; guest: boolean; level?: number }
 export const westTable = { x: WEST.x - 3, z: 7.24, y: 0.76, w: 0.8, d: 1.16 }
 export type Cache = CaseSite & {
+  weapon?: GunID
+  stop?: number
   openedAt?: number
   contents: 'credits' | 'ammo' | 'armor' | 'med'
   credits: number

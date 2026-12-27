@@ -75,7 +75,7 @@ test('Walking past an upstairs room keeps it shut until the player turns in', ()
 
 test('A ground dash cannot tunnel through a wall or the edge of either map', () => {
   for (const arena of [MOTEL, CINEMA]) {
-    const p = { x: WEST.edge + 0.34, y: 0, z: 7 }
+    const p = { x: WEST.edge + 0.34, y: 0, z: -7 }
     arena.slide(p, -1.8, 0, 0.34)
     assert.ok(p.x >= WEST.edge + 0.34)
   }

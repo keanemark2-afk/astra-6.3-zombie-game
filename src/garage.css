@@ -1,0 +1,623 @@
+.club {
+  --gap: clamp(12px, 3.3vh, 40px);
+  --right: clamp(335px, 33.5vw, 660px);
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #030b14bf, transparent 25%, transparent 54%, #020b19d6 83%, #030d15);
+  text-transform: uppercase;
+  font: 800 clamp(16px, 2.5vh, 32px)/1 var(--sans);
+}
+.club-top {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 0 3.4vw;
+  height: 10vh;
+  gap: 3vw;
+  background: linear-gradient(90deg, #061220, #0c1825ed);
+  border-bottom: 1px solid #b8e3ff28;
+}
+.club-title {
+  font-size: 1.43em;
+  font-weight: 900;
+  font-style: italic;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.club-title svg {
+  color: var(--red);
+  margin-right: 0.19em;
+}
+.club-top nav {
+  display: flex;
+  align-items: stretch;
+  gap: 2.3vw;
+  height: 100%;
+}
+.club-top nav button {
+  font-size: 0.87em;
+  color: #a9bac5;
+  position: relative;
+}
+.club-top nav [aria-pressed='true'] {
+  color: var(--teal);
+}
+.club-top nav [aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: currentColor;
+}
+.club-money {
+  color: var(--amber);
+  margin-left: auto;
+  font-size: 1.23em;
+  font-weight: 900;
+  font-style: italic;
+  white-space: nowrap;
+}
+.club-top > button {
+  font-size: 1.24em;
+  padding: 0.25em;
+  background: #ffffff0e;
+}
+.club-view {
+  position: absolute;
+  left: 2vw;
+  right: calc(var(--right) + 4.5vw);
+  top: 14vh;
+  bottom: 21vh;
+  cursor: grab;
+  touch-action: none;
+}
+.club-view:active {
+  cursor: grabbing;
+}
+.club-tag,
+.club-orbit,
+.club-tip,
+.club small {
+  font: 500 clamp(11px, 1.5vh, 21px)/1.24 var(--mono);
+}
+.club-tag,
+.club-orbit {
+  position: absolute;
+  left: 3.8vw;
+  pointer-events: none;
+}
+.club-tag {
+  top: 14.5vh;
+  border-left: 3px solid var(--red);
+  padding: 0.5em 1em;
+  letter-spacing: 0.14em;
+  background: #061220c9;
+}
+.club-orbit {
+  bottom: 23vh;
+  display: flex;
+  align-items: center;
+  gap: 0.51em;
+  color: #e0eaf7;
+}
+.club-orbit svg {
+  height: 1.34em;
+  width: 1.34em;
+  color: var(--teal);
+}
+.club aside {
+  position: absolute;
+  right: 3.5vw;
+  top: 14vh;
+  bottom: 21.5vh;
+  width: var(--right);
+  display: flex;
+  flex-direction: column;
+  padding: var(--gap);
+  background: linear-gradient(130deg, #111f2ef7, #05111dfc 65%);
+  border: 1px solid #c3eaff24;
+  border-top: 4px solid var(--teal);
+  overflow: auto;
+  touch-action: pan-y;
+  box-shadow: 0 12px 34px #02091355;
+  scrollbar-color: #3e656e transparent;
+  scrollbar-width: thin;
+}
+.club aside > * {
+  flex-shrink: 0;
+}
+.club .eyeline {
+  color: var(--teal);
+  letter-spacing: 0.095em;
+}
+.club aside h2 {
+  font: italic 900 clamp(27px, min(3.9vw, 6.4vh), 88px)/0.99 var(--sans);
+  margin: 0.62vh 0 1.9vh;
+  letter-spacing: -0.018em;
+}
+.club aside .purse {
+  display: flex;
+  gap: 1.16vw;
+  align-items: center;
+  color: #c5d3e2;
+  margin-bottom: 1.6vh;
+  font: 500 clamp(11px, 1.48vh, 19px)/1.2 var(--mono);
+}
+.club .purse span:first-child {
+  color: var(--teal);
+}
+.club .specs {
+  display: grid;
+  gap: 1.2vh;
+}
+.club .specs > div {
+  display: grid;
+  gap: 0.58vh;
+  grid-template-columns: 1fr auto;
+  font-size: 0.84em;
+  align-items: end;
+}
+.club .specs > div > span {
+  font: 500 0.79em/1.14 var(--mono);
+  color: var(--teal);
+}
+.club .specs i {
+  height: clamp(4px, 0.73vh, 10px);
+  grid-column: span 2;
+  background: #354657;
+}
+.club .specs i em {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #38a5ac, #68ffe1);
+}
+.club .spray {
+  padding: 1.85vh 0 1.35vh;
+  display: flex;
+  flex-direction: column;
+  gap: 1vh;
+}
+.club .spray span {
+  font: 500 clamp(10px, 1.37vh, 18px)/1 var(--mono);
+  color: #adbdc6;
+}
+.spray > div {
+  display: flex;
+  justify-content: space-between;
+}
+.spray button {
+  background: var(--paint);
+  width: 9%;
+  height: clamp(16px, 2.5vh, 40px);
+  border: 1px solid #ffffff24;
+  transform: skewX(-9deg);
+}
+.spray button:first-child {
+  background: linear-gradient(135deg, #e4f2f0 0 49%, #203948 50%);
+}
+.spray [aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px #05111d,
+    0 0 0 3px #fefae5;
+}
+.spray button:hover {
+  border-color: white;
+}
+.club-cta {
+  display: grid;
+  gap: 0.78vh;
+  margin-top: auto;
+  padding-top: 0.93vh;
+}
+.club button.club-go {
+  background: var(--red);
+  height: clamp(36px, 5.4vh, 86px);
+  transform: skewX(-6deg);
+  font-size: 1.07em;
+  font-weight: 900;
+  color: #fff2d7;
+}
+.club button.club-go:disabled {
+  color: #aebdcd;
+  background: #26384a;
+}
+.club-go:hover:not(:disabled) {
+  background: #ff653a;
+  color: white;
+}
+.club .earn,
+.club .abandon {
+  font-size: 0.74em;
+  color: var(--amber);
+  padding: 0.29em 0;
+}
+.club .abandon {
+  color: #bdc8d2;
+}
+.club .kits {
+  display: grid;
+  gap: 0.61vh;
+}
+.kits button {
+  justify-content: space-between;
+  text-align: left;
+  padding: 0.86vh 0.57em;
+  background: #1b3043;
+  border-left: 3px solid #519399;
+}
+.kits button:enabled:hover {
+  background: #214b53;
+}
+.kits button:disabled {
+  background: #162535;
+  border-color: transparent;
+}
+.kits strong {
+  display: flex;
+  gap: 0.51em;
+  align-items: center;
+  font-size: 0.88em;
+}
+.kits strong i {
+  display: flex;
+  gap: 2px;
+}
+.kits strong b {
+  display: block;
+  width: 0.61em;
+  height: 0.53em;
+  background: #496076;
+  transform: skewX(-9deg);
+}
+.kits strong b.lit {
+  background: var(--teal);
+}
+.kits button small {
+  display: block;
+  font-size: clamp(9px, 1.39vh, 16px);
+  letter-spacing: 0;
+  text-transform: none;
+  color: #a2bac8;
+  margin-top: 0.42vh;
+}
+.kits em {
+  white-space: nowrap;
+  color: var(--amber);
+  font-style: normal;
+  font-size: 0.88em;
+}
+.kits button:disabled em {
+  color: inherit;
+}
+.club-foot {
+  position: absolute;
+  left: 3.5vw;
+  right: 3.5vw;
+  bottom: 5vh;
+  height: 12.85vh;
+  display: flex;
+  gap: 6px;
+}
+.club-foot > button {
+  background: #17283ad9;
+  width: 3vw;
+  min-width: 22px;
+}
+.club-cards {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x;
+  gap: 6px;
+  scrollbar-color: #567487 #102331;
+  scrollbar-width: thin;
+  padding-bottom: 6px;
+}
+.club-cards button {
+  flex-direction: column;
+  gap: 0.52em;
+  align-items: flex-start;
+  flex: 1 0 15.7%;
+  min-width: fit-content;
+  padding: 0.51em 0.87em;
+  border-top: 3px solid #38505f;
+  background: #102336e3;
+}
+.club-cards button strong {
+  font-style: italic;
+  font-size: 1.05em;
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+.club-cards small {
+  font-size: 0.61em;
+  color: #aec6d8;
+}
+.club-cards button[aria-pressed='true'] {
+  border-color: var(--red);
+  background: linear-gradient(130deg, #a82e23, #581e22);
+}
+.club-cards button[aria-pressed='true'] small {
+  color: #fff4c7;
+}
+.club-tip {
+  position: absolute;
+  bottom: 1.7vh;
+  left: 3.5vw;
+  color: #c9dee8;
+  font-size: clamp(10px, 1.38vh, 17px);
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+.club.jobs aside p {
+  font-size: 0.94em;
+  color: #e4e9ed;
+  text-transform: none;
+  line-height: 1.28;
+  margin: 1.2vh 0;
+}
+.club.jobs aside p.race-rule {
+  color: var(--teal);
+}
+.club.jobs .payout {
+  font-size: 1.55em;
+  color: var(--amber);
+  font-style: italic;
+  font-weight: 900;
+  margin-bottom: 2vh;
+}
+.club button:focus-visible {
+  outline-offset: -2px;
+}
+.club-shortcuts {
+  position: absolute;
+  right: 3vw;
+  bottom: 4.5vh;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#screen .garage-link {
+  padding: 0.69em 1em;
+  color: #ffe6ac;
+  background: #0b1a25ed;
+  border-left: 4px solid var(--amber);
+  font-size: clamp(16px, 2.6vh, 30px);
+  font-style: italic;
+  font-weight: 900;
+  transform: skew(-6deg);
+}
+#screen .garage-link.race-link {
+  color: var(--teal);
+  border-color: var(--teal);
+}
+#screen .garage-link:hover {
+  color: var(--teal);
+}
+#touch .club-open {
+  display: none;
+}
+#touch[data-action-set^='touring'] .club-open,
+#touch.roaming .club-open {
+  display: grid;
+  left: 30%;
+  top: 1.8%;
+  width: 37px;
+  height: 37px;
+  font-size: 20px;
+  color: #ffce71;
+}
+@media (max-height: 695px) and (orientation: landscape) {
+  .club {
+    --right: 36vw;
+    --gap: 1.25vh;
+    font-size: clamp(13px, 2.88vh, 18px);
+  }
+  .club .eyeline,
+  .club-tag,
+  .club-orbit,
+  .club small,
+  .club aside .purse {
+    font-size: clamp(9px, 1.76vh, 13px);
+  }
+  .club aside {
+    top: 11.7vh;
+    bottom: 20vh;
+    border-top-width: 2px;
+  }
+  .club aside h2 {
+    font-size: 5.7vh;
+    margin: 0.44vh 0 1.24vh;
+  }
+  .club .kits {
+    gap: 0.43vh;
+  }
+  .club .kits button {
+    padding: 0.47vh 0.44em;
+  }
+  .club .kits small {
+    font-size: clamp(8px, 1.62vh, 12px);
+  }
+  .club .spray {
+    padding: 1vh 0;
+  }
+  .club .spray button {
+    height: 3.66vh;
+  }
+  .club .spray span {
+    display: none;
+  }
+  .club .specs {
+    gap: 0.76vh;
+  }
+  .club .specs i {
+    height: 3px;
+  }
+  .club button.club-go {
+    height: 6.8vh;
+  }
+  .club .earn,
+  .club .abandon {
+    padding: 0;
+  }
+  .club-foot {
+    bottom: 5.35vh;
+  }
+  .club-cards button {
+    gap: 0.31em;
+    font-size: 2.72vh;
+  }
+}
+@media (orientation: portrait) {
+  .club-shortcuts {
+    bottom: auto;
+    right: auto;
+    left: 5vw;
+    top: 3vh;
+  }
+  #screen .garage-link {
+    font-size: clamp(11px, 3.36vw, 17px);
+    padding: 0.59em 0.65em;
+  }
+  #touch.roaming .club-open {
+    left: 24%;
+    top: 8%;
+  }
+  .club {
+    --gap: 1.5vh;
+    font-size: clamp(14px, 2.1vh, 21px);
+  }
+  .club-title {
+    display: none;
+  }
+  .club-top {
+    height: 7vh;
+    gap: 1.8vw;
+  }
+  .club-top nav button {
+    font-size: min(3.65vw, 2.5vh);
+    white-space: nowrap;
+  }
+  .club-money {
+    font-size: 3.75vw;
+  }
+  .club-tag {
+    top: 9vh;
+    font-size: 10px;
+  }
+  .club-orbit {
+    display: none;
+  }
+  .club-view {
+    top: 7.1vh;
+    bottom: 60vh;
+    left: 3vw;
+    right: 3vw;
+  }
+  .club aside {
+    top: 40vh;
+    right: 3.5vw;
+    left: 3.5vw;
+    bottom: 14.8vh;
+    width: auto;
+    border-top-width: 2px;
+  }
+  .club .eyeline,
+  .club aside .purse {
+    font-size: 10px;
+  }
+  .club aside h2 {
+    font-size: 3.5vh;
+    margin: 0.51vh 0 0.92vh;
+  }
+  .club aside .purse {
+    margin-bottom: 1vh;
+    gap: 4vw;
+  }
+  .club .specs {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 5vw;
+  }
+  .club .kits {
+    grid-template-columns: 1fr 1fr;
+  }
+  .club .kits button {
+    flex-direction: column;
+    align-items: start;
+    gap: 0.45vh;
+    padding: 0.71vh 0.45em;
+  }
+  .club .kits small {
+    font-size: min(2.5vw, 1.3vh);
+  }
+  .club .kits strong {
+    font-size: 0.84em;
+  }
+  .club .spray {
+    padding: 1.5vh 0 0.52vh;
+  }
+  .club .spray button {
+    height: 2.7vh;
+  }
+  .club button.club-go {
+    height: 4.7vh;
+  }
+  .club .earn,
+  .club .abandon {
+    padding: 0;
+  }
+  .club-tip {
+    bottom: 0.82vh;
+    right: 3vw;
+    font-size: 10px;
+  }
+  .club-foot {
+    bottom: 4.4vh;
+    height: 9.2vh;
+  }
+  .club-cards button {
+    font-size: 0.8em;
+  }
+  .club.jobs aside p {
+    font-size: 0.9em;
+  }
+}
+
+body[data-mode='garage'] #screen {
+  touch-action: pan-x pan-y;
+}
+
+@media (max-width: 1040px) and (orientation: landscape) {
+  .club-shortcuts {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+  #screen .garage-link {
+    font-size: clamp(12px, 2.2vh, 21px);
+  }
+}
+
+.route-map .garage-pin {
+  background: #162f39;
+  border-left: 3px solid var(--teal);
+  padding: 0.37em 0.46em;
+  justify-content: start;
+  color: var(--teal);
+  font-size: 0.88em;
+}
+.route-map .garage-pin:hover,
+.route-map .garage-pin[aria-pressed='true'] {
+  background: #70411c;
+  color: var(--amber);
+}
+.route-map .garage-pin:disabled {
+  opacity: 0.61;
+}

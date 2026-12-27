@@ -38,6 +38,8 @@ function lane(slot: number) {
 for (const [slot, weapon] of GUNS.entries()) {
   test(weapon.name + ' fires, connects, spends ammo, reloads', () => {
     const { g, z } = lane(slot)
+    // The lever rifle refunds headshots. Aim at the torso for the reload test.
+    if (weapon.id === 'coyote') g.player.pitch = -0.1
     ticks(g, 0.15, true)
     ticks(g, 0.3)
     assert.ok(z.hp < z.max, 'should damage a zombie')
@@ -49,6 +51,28 @@ for (const [slot, weapon] of GUNS.entries()) {
     assert.equal(g.ammo.stock, weapon.stock - used)
   })
 }
+test('Coyote chambers a reserve round on a headshot and Backdraft ignites its target', () => {
+  const rifle = lane(GUNS.findIndex((g) => g.id === 'coyote'))
+  ticks(rifle.g, 0.05, true)
+  assert.equal(rifle.g.ammo.rounds, rifle.g.gun.capacity)
+  assert.equal(rifle.g.ammo.stock, rifle.g.gun.stock - 1)
+  const scatter = lane(GUNS.findIndex((g) => g.id === 'breach'))
+  ticks(scatter.g, 0.05, true)
+  assert.ok(scatter.z.burn > 2)
+})
+test('Volta pierces a line and forks to an off-axis target on the fourth shot', () => {
+  const { g, z } = lane(GUNS.findIndex((g) => g.id === 'volta'))
+  const behind = { ...z, id: 200, z: 3 },
+    side = { ...z, id: 201, x: 2.5 }
+  g.enemies.push(behind, side)
+  for (let shot = 0; shot < 4; shot++) {
+    aim(g, z)
+    g.tick(dt, { ...idle(), fire: true })
+    if (!shot) assert.ok(behind.hp < behind.max)
+    assert.equal(side.hp < side.max, shot === 3)
+    ticks(g, 0.16)
+  }
+})
 test('sidearm remains usable, slots have independent ammo and swapping cancels reload', () => {
   const { g } = lane(1)
   ticks(g, 0.1, true)
@@ -179,7 +203,7 @@ test('flow reaches players on the far side of obstacles from every entrance', ()
     flow.update(b)
     for (const start of doors) {
       const a = { ...start }
-      const maxSteps = start.z > 19 ? 2200 : 1100
+      const maxSteps = start.x < -41 ? 2800 : start.z > 19 ? 2200 : 1100
       for (let i = 0; i < maxSteps && dist(a, b) > 0.8; i++) {
         const t = flow.target(a, b)
         const scale = 0.08 / (dist(a, t) || 1)

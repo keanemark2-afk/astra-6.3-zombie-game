@@ -1,3 +1,4 @@
+import { lifetime } from './tumble'
 import * as T from 'three'
 import { isBoss, INFECTION, type Kind } from './content'
 import { type Zombie } from './game'
@@ -863,7 +864,7 @@ class Actor {
     const height = lift(z) * standing
     const air = Math.max(0, height / 0.92)
     const impact = Math.sin(Math.PI * clamp(z.anim / 0.42, 0, 1)) * standing
-    const shrink = 1 - clamp((z.death - 1.08) / 0.47, 0, 1)
+    const shrink = 1 - clamp((z.death - lifetime(z) + 0.47) / 0.47, 0, 1)
     const armDrop =
       swing *
       (z.action === 'slam' ||
@@ -970,6 +971,51 @@ class Actor {
       )
       b[start + 3].rotation.set(0.189 + knee * (run ? 1.07 : 0.69) + 1.31 * bend, 0, 0)
     }
+    const flying = z.tumble
+    if (flying) {
+      // Tuck midway through the cartwheel, then open the limbs on landing.
+      // Keep the root horizontal during the skid and damp the secondary roll.
+      const t = clamp(z.death / flying.duration, 0, 1)
+      const landed = Math.max(0, z.death - flying.duration)
+      const curl = Math.sin(t * Math.PI)
+      const kick = Math.sin(landed * 26) * Math.exp(-7 * landed)
+      const facing = Math.sign(flying.flip)
+      const arc = t * (1.18 - t * 0.18)
+      const spin = flying.side * (1.13 * flying.glancing + 0.46) * curl
+      const whip = Math.sin(7 * t) * curl
+      b[0].position.set(0, flying.height / z.size, 0)
+      b[0].rotation.set(
+        flying.flip * arc + kick * 0.174 * facing,
+        flying.twist * arc + kick * 0.13,
+        spin + kick * 0.23,
+        'YXZ',
+      )
+      b[1].rotation.set(0.061 + 0.47 * curl - 0.35 * whip - kick * 0.29, -0.35 * spin, -0.18 * spin)
+      b[2].rotation.set(0.09 - 0.44 * curl + 0.37 * whip + kick * 0.25, 0.34 * spin, 0.12 * flying.side)
+      for (let k = 0; k < 2; k++) {
+        const sign = 2 * k - 1,
+          start = 3 + k * 4
+        const near = sign === flying.side
+        const swing = Math.sin(t * 8.3 + sign * 1.6) * curl
+        b[start].rotation.set(
+          -0.14 - curl * (near ? 1.14 : 0.51) + swing * 0.89,
+          -0.21 * sign,
+          sign * (0.87 + 0.36 * sign * flying.side + curl * 1.06 + kick * 0.29),
+          'ZXY',
+        )
+        b[start + 1].rotation.set(
+          -0.18 - curl * (0.65 + sign * 0.41) - 0.34 * whip,
+          0.32 * sign,
+          sign * (0.17 - 0.7 * curl),
+        )
+        b[start + 2].rotation.set(
+          -0.087 - (near ? 0.79 : 0.25) * curl + 0.48 * swing - kick * 0.16,
+          0.073 * sign,
+          sign * (0.205 + 0.32 * curl),
+        )
+        b[start + 3].rotation.set(0.123 + curl * (near ? 1.46 : 0.81) + Math.abs(whip) * 0.31, 0, 0)
+      }
+    }
     const flash = clamp(1 - (hitDuration - z.hit) / 0.105, 0, 1) * 0.59
     const e = m.material.emissive
     e.setRGB(flash, flash * (z.zone === 'head' ? 0.7 : 0.25), flash * 0.16)
@@ -985,11 +1031,13 @@ class Actor {
           0.14 * (windup + howl),
         ),
       )
-    m.material.color.setRGB(1, 1, 1).multiplyScalar(1 - fall * 0.57)
+    m.material.color
+      .setRGB(1, 1, 1)
+      .multiplyScalar(1 - (flying ? clamp((z.death - flying.duration) * 3, 0, 1) : fall) * 0.57)
     this.shadow.position.set(z.x, z.y + 0.022, z.z)
     this.shadow.rotation.z = z.yaw
     this.shadow.scale.set(1.53 * z.size, (1.1 + fall) * z.size, 1)
-    this.shadow.material.opacity = shrink * (0.73 - air * 0.41)
+    this.shadow.material.opacity = shrink * (flying ? 0.73 / (1 + flying.height * 0.72) : 0.73 - air * 0.41)
   }
 }
 export class Crowd {

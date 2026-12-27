@@ -1,3 +1,6 @@
+import { freeway } from './freeway'
+import { isVehicle } from './driving'
+import { circuitPaint } from './circuit'
 import { SOUTH, streetName } from './district'
 import * as T from 'three'
 import { X, Z, type Layout } from './arena'
@@ -18,6 +21,7 @@ uniform float secs;
 uniform float night;
 uniform float cinema;
 uniform float alert;
+uniform float route;
 float n(vec2 uv){return texture2D(grain,uv/256.).r;}
 float clouds(vec2 p){
   float f=.52*n(p);p*=2.12;
@@ -27,10 +31,10 @@ float clouds(vec2 p){
 }
 void main(){
   vec3 d=normalize(dir);
-  vec3 sun=normalize(vec3(.052,.335-night*.39,-1.));
+  vec3 sun=normalize(mix(vec3(.052,.335-night*.39,-1.),vec3(-1.,.206,-.16),route));
   float h=max(0.,d.y);
   float s=distance(d,sun);
-  float west=pow(max(0.,dot(d,normalize(vec3(.12,.22,-1.)))),2.);
+  float west=pow(max(0.,dot(d,sun)),2.);
   vec3 warm=mix(vec3(1.,.42,.11),vec3(.96,.082,.063),smoothstep(.0,.52,h));
   warm=mix(warm,vec3(.088,.033,.116),smoothstep(.4,.91,h));
   vec3 cold=mix(vec3(.91,.185,.18),vec3(.054,.061,.16),smoothstep(-.02,.44,h));
@@ -47,6 +51,7 @@ void main(){
   col=mix(col,vec3(1.38,1.04,.37),1.-smoothstep(.087,.091,s));
   col*=1.-.34*smoothstep(.59,.72,clouds(p*vec2(1.,4.)))*west;
   vec3 moon=normalize(mix(vec3(-.37,.55,.99),vec3(.52,.515,-1.),cinema));
+  moon=normalize(mix(moon,vec3(-1.,.29,.12),route));
   float lunar=distance(d,moon);
   vec3 blood=mix(vec3(.19,.41,1.),vec3(1.,.033,.011),alert);
   vec3 dusk=mix(vec3(.087,.065,.25),vec3(.39,.021,.041),alert);
@@ -91,6 +96,7 @@ export function sky(scene: T.Scene, cinema = false) {
       grain: { value: grain },
       secs: { value: 0 },
       night: { value: 0 },
+      route: { value: 0 },
       alert: { value: 0 },
     },
     depthWrite: false,
@@ -104,16 +110,18 @@ export function sky(scene: T.Scene, cinema = false) {
     mesh.position.copy(camera.position)
     mat.uniforms.secs.value = t
     mat.uniforms.night.value = night
+    mat.uniforms.route.value = Math.max(0, Math.min(1, (WEST.edge - camera.position.x) / 60))
     mat.uniforms.alert.value = red
   }
 }
 
 // A single seeded road atlas stores weathered markings, contact shadows and cracks.
-function parkingLot({ props, multi }: Layout) {
+function parkingLot({ props, multi }: Layout, quality: number) {
   const r = rng(41994),
-    w = 2816,
-    h = 2816
-  const map = paint(w, h, (c) => {
+    unit = quality === 2 ? 256 : quality === 0 ? 96 : Math.max(innerWidth, innerHeight) < 900 ? 128 : 160,
+    w = 14 * unit,
+    h = 11 * unit
+  const draw = (c: CanvasRenderingContext2D) => {
     c.fillStyle = '#363946'
     c.fillRect(0, 0, w, h)
     c.save()
@@ -171,18 +179,18 @@ function parkingLot({ props, multi }: Layout) {
     // Loading bays and a striped path toward the west entrance.
     for (const side of [-1, 1]) {
       for (let i = 0; i < 6; i++) {
-        const x = WEST.edge + 1.5 + i * 3.1
+        const x = WEST.lot + 1.5 + i * 3.1
         line(x, side * 12, x, side * 17.6, '#d2bb85')
       }
-      line(WEST.edge, side * 17.6, -23, side * 17.6, '#d2bb85')
+      line(WEST.lot, side * 17.6, -23, side * 17.6, '#d2bb85')
       line(-38, side * 9.3, -25, side * 9.3, '#d3973e', 0.14)
     }
     for (let i = 0; i < 5; i++) {
       const x = -24.8 + i * 0.85
       for (const side of [-1, 1]) line(x, 0, x + 0.69, side * 1.56, '#a7ead4', 0.27)
     }
-    for (const z of [20, 26.5, 43, 45.9]) line(WEST.edge, z, X, z, '#b38451', 0.09)
-    for (let x = WEST.edge; x < X - 1; x += 3.4) line(x, 23.15, x + 1.6, 23.15, '#e8bd67', 0.15)
+    for (const z of [20, 26.5, 43, 45.9]) line(WEST.lot, z, X, z, '#b38451', 0.09)
+    for (let x = WEST.lot; x < X - 1; x += 3.4) line(x, 23.15, x + 1.6, 23.15, '#e8bd67', 0.15)
     for (const x of [-33, -17, -7.2, 8, 16]) {
       for (let j = 0; j < 6; j++) line(x - 1.2, 20.5 + j * 1.02, x + 1.2, 20.5 + j * 1.02, '#a4a998', 0.38)
       for (let i = 0; i < 3; i++)
@@ -196,7 +204,8 @@ function parkingLot({ props, multi }: Layout) {
     c.fillStyle = '#eed298'
     c.fillText(streetName(!multi).toUpperCase(), 0, 0, 9)
     c.restore()
-    for (let i = 0; i < 190; i++) {
+    circuitPaint(c)
+    for (let i = 0; i < 315; i++) {
       let x = WEST.edge + r() * (X - WEST.edge),
         z = r() * (SOUTH + Z) - Z,
         a = r() * TAU
@@ -239,9 +248,10 @@ function parkingLot({ props, multi }: Layout) {
       }
     }
     for (const b of props) {
+      if (isVehicle(b)) continue
       c.fillStyle = 'rgba(0,4,12,.62)'
       c.shadowColor = '#020411'
-      c.shadowBlur = 28
+      c.shadowBlur = 28 * (unit / 256)
       c.fillRect(b.x1 - 0.08, b.z1 - 0.11, b.w + 0.16, b.d + 0.22)
     }
     c.restore()
@@ -260,11 +270,13 @@ function parkingLot({ props, multi }: Layout) {
       a[i + 2] *= t
     }
     c.putImageData(data, 0, 0)
-  })
+  }
+  const map = paint(w, h, draw)
   map.anisotropy = 8
   return map
 }
 
+let roadGrain: T.CanvasTexture
 function wetMap() {
   const r = rng(654)
   const tex = paint(512, 512, (c) => {
@@ -283,14 +295,23 @@ function wetMap() {
   return tex
 }
 export class Ground {
-  private surface: T.Mesh
+  private surface: T.Mesh<T.PlaneGeometry, T.MeshStandardMaterial>
+  readonly road: ReturnType<typeof freeway>
   private mirror = new T.PerspectiveCamera()
   private reflection = new T.WebGLRenderTarget(640, 360)
   private project = new T.Matrix4()
   private enabled = { value: 1 }
-  constructor(scene: T.Scene, arena: Layout) {
-    const material = new T.MeshStandardMaterial({ map: parkingLot(arena), roughness: 0.78, metalness: 0.11 })
-    const noise = wetMap()
+  constructor(
+    scene: T.Scene,
+    private arena: Layout,
+    quality: number,
+  ) {
+    const material = new T.MeshStandardMaterial({
+      map: parkingLot(arena, quality),
+      roughness: 0.78,
+      metalness: 0.11,
+    })
+    const noise = (roadGrain ??= wetMap())
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, {
         reflectMap: { value: this.reflection.texture },
@@ -314,7 +335,7 @@ export class Ground {
         vec2 p=world.xz;
         // Basement stair openings. The corresponding walkable slabs are in heights.ts.
         float u=mod(p.x+41.,16.)-8.;
-        if(abs(world.z-59.)<7. && abs(u)<6.5) discard;
+        if(world.x>-41. && abs(world.z-59.)<7. && abs(u)<6.5) discard;
         vec2 uv=mirrorCoord.xy/mirrorCoord.w*.5+.5;
         vec3 bits=texture2D(grain,p*.15).rgb;
         float puddles=texture2D(grain,p*.00093).g*.52+texture2D(grain,p*.0034).g*.29+texture2D(grain,p*.0125).r*.19;
@@ -339,6 +360,21 @@ export class Ground {
     this.surface.rotation.x = -Math.PI * 0.5
     this.surface.receiveShadow = true
     scene.add(this.surface)
+    this.road = freeway(scene, material, !arena.multi)
+  }
+  disposeTargets() {
+    this.reflection.dispose()
+    this.surface.material.map?.dispose()
+  }
+  setDetail(quality: number) {
+    if (!quality) this.reflection.setSize(1, 1)
+    const material = this.surface.material
+    if (material.map) {
+      material.map.dispose()
+      // Free the old canvas before painting a new high-resolution atlas.
+      material.map.image.width = material.map.image.height = 1
+    }
+    material.map = parkingLot(this.arena, quality)
   }
   reflect(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.PerspectiveCamera, quality: number) {
     this.enabled.value = quality === 0 ? 0 : 1
@@ -354,13 +390,18 @@ export class Ground {
     mirror.updateProjectionMatrix()
     mirror.updateMatrixWorld()
     this.project.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
-    const width = quality === 1 ? 512 : 860
-    this.reflection.setSize(width, Math.max(1, Math.min(1536, Math.round(width / camera.aspect))))
+    const edge = quality === 2 ? 860 : Math.min(innerWidth, innerHeight) < 600 ? 352 : 512
+    this.reflection.setSize(
+      Math.max(1, Math.round(edge * Math.min(1, camera.aspect))),
+      Math.max(1, Math.round(edge / Math.max(1, camera.aspect))),
+    )
+    this.road.hide(true)
     this.surface.visible = false
     renderer.setRenderTarget(this.reflection)
     renderer.clear()
     renderer.render(scene, mirror)
     renderer.setRenderTarget(null)
     this.surface.visible = true
+    this.road.hide(false)
   }
 }
