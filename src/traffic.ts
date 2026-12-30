@@ -2,6 +2,7 @@ import { coast, rejoin, type Crash, type ContactTest } from './crash'
 import { Car, overlap, type Make } from './driving'
 import { lane, exitZ } from './highway'
 import { bypass, crossStreets } from './county'
+import type { Police } from './police'
 import { WEST } from './west'
 import { clamp, mod, rng, type Pt } from './math'
 
@@ -15,7 +16,7 @@ const mix: Make[] = [
   'pickup',
   'rally',
   'van',
-  'patrol',
+  'car',
   'hellcat',
   'cab',
   'car',
@@ -86,7 +87,8 @@ function convoy(index: number) {
   const drivers = Array.from({ length: count }, (_, i) => {
     const car = Car.create(mix[(index * 2 + i) % mix.length])
     car.driver = true
-    car.paintSeed = (i + 2 * index) % 4
+    // Give each car a stable, unique fleet paint ID, even after a takeover.
+    car.paintSeed = 96 + 48 * index + i
     const target = urban ? 10.5 : 17 + gen() * 4
     car.speed = target
     return {
@@ -103,6 +105,20 @@ function convoy(index: number) {
 export class Traffic {
   private loops = Array.from({ length: 6 }, (_, i) => convoy(i))
   readonly nearby: Car[] = []
+  take(car: Car) {
+    const visible = this.nearby.indexOf(car)
+    if (visible < 0 || !car.driver || car.recoil) return false
+    for (const { drivers } of this.loops) {
+      const at = drivers.findIndex((d) => d.car === car)
+      if (at < 0) continue
+      drivers.splice(at, 1)
+      this.nearby.splice(visible, 1)
+      car.driver = car.merging = car.braking = false
+      car.steer = 0
+      return true
+    }
+    return false
+  }
   tick(
     dt: number,
     index: number,
@@ -111,6 +127,7 @@ export class Traffic {
     parked: Car[],
     contact: ContactTest = () => undefined,
     emit?: (hit: Crash) => void,
+    police?: Police,
   ) {
     this.nearby.length = 0
     let passed = false
@@ -144,7 +161,7 @@ export class Traffic {
           b = path[(k + 1) % path.length],
           t = position - k
         const dx = Math.abs(a.x - p.x)
-        const gap = mod(drivers[(i + 1) % count].position - position, path.length)
+        const gap = count === 1 ? path.length : mod(drivers[(i + 1) % count].position - position, path.length)
         const nominal = path.length / count
         // Spread back out after slow turns without accelerating into a queue.
         const ahead = target + clamp((gap - nominal) * 0.081, -3, 3)
@@ -176,7 +193,28 @@ export class Traffic {
             if (Math.abs(lateral - driver.shift) < width && f >= -1) goal = Math.min(goal, (f - 6.4) * 1.25)
           }
           for (const q of parked) if (!q.occupied && Math.abs(q.x - a.x) < 34) test(q, 2.5, true)
-          if (dx < 34) test(p, vehicle ? 2.48 : 1.77, !!vehicle && Math.abs(vehicle.speed) < 1)
+          // Leave the passing lane clear as a siren approaches from behind.
+          if (police)
+            for (const u of police.units) {
+              const q = u.car
+              if (Math.abs(q.x - a.x) > 37 || Math.abs(q.z - a.z) > 37) continue
+              test(q, 2.55, Math.abs(q.speed) < 1)
+              const behind = (q.x - a.x) * sx + (q.z - a.z) * cx
+              if (!police.level || behind < 0 || behind > 32 || Math.cos(q.yaw - a.yaw) < 0.62 || q.speed < 6)
+                continue
+              if (Math.abs((q.x - a.x) * cx - (q.z - a.z) * sx) > 5.6) continue
+              goal = Math.min(goal, 6.4)
+              if (!urban && a.limit > 12 && Math.abs(a.z - exitZ) < 48 && !shift)
+                shift = -Math.sign((a.z - lane(a.x)) * sx) * 0.82
+            }
+          if (dx < 34) {
+            test(p, vehicle ? 2.48 : 1.77, !!vehicle && Math.abs(vehicle.speed) < 1)
+            // Give a pedestrian by the lane time to step clear of the doors.
+            if (!vehicle && !p.y && Math.abs((p.x - a.x) * cx - (p.z - a.z) * sx) < 3.4) {
+              const forward = -(p.x - a.x) * sx - (p.z - a.z) * cx
+              if (forward > -3 && forward < 19) goal = Math.min(goal, 4.5)
+            }
+          }
           driver.shift += (shift - driver.shift) * Math.min(dt * 4.8, 1)
           rejoin(
             car,

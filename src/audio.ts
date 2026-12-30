@@ -1,12 +1,10 @@
 import { Mix } from './mix'
 import type { Car } from './driving'
-import { top, towerAt } from './heights'
+import { Foley } from './foley'
+import { surfaceAt } from './steps'
 import shots from '../audio/shots.wav'
 import { bossWave, GUNS, type Gun, type Options } from './content'
-import { insideBuilding } from './district'
-import { insideVenue } from './west'
 import type { Game, GameEvent, Sfx } from './game'
-import { storey } from './motel'
 import { clamp, dist } from './math'
 
 type Wave = OscillatorType | 'noise'
@@ -21,7 +19,7 @@ export class Sound {
   private last = 0
   private tick = 0
   private hitClock = -1
-  private stepLeft = false
+  private foley?: Foley
   constructor(private prefs: Options) {}
   start() {
     if (!window.AudioContext) return
@@ -55,6 +53,7 @@ export class Sound {
         this.music = a.createGain()
         this.music.connect(this.master)
         this.mix = new Mix(a, this.bus, this.music)
+        this.foley = new Foley(a, this.bus, this.room)
         this.noise = a.createBuffer(1, a.sampleRate * 2, a.sampleRate)
         const data = this.noise.getChannelData(0)
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
@@ -145,7 +144,7 @@ export class Sound {
       source.stop(end)
     }
   }
-  fire(g: Gun, game?: Game) {
+  fire(g: Gun, game?: Game, mounted = false) {
     const k = GUNS.indexOf(g)
     const ctx = this.ctx
     if (!ctx || this.prefs.muted) return
@@ -157,22 +156,14 @@ export class Sound {
     const voice = ctx.createBufferSource()
     voice.buffer = this.shots[k]
     const dry = ctx.createGain()
-    dry.gain.value = 0.76
+    dry.gain.value = mounted ? 0.43 : 0.76
     voice.connect(dry).connect(this.bus)
     let indoor = false
     if (game) {
       voice.playbackRate.value = 0.966 + Math.random() * 0.068
+      if (mounted) voice.playbackRate.value *= 0.806
       if (g.id === 'gale') voice.playbackRate.value *= 0.88 + 0.19 * game.spin
-      const p = game.player
-      if (
-        game.atShop ||
-        p.y < 0 ||
-        (p.y < top && towerAt(game.arena.blocks, p)) ||
-        (p.y === 0 && insideVenue(p)) ||
-        (p.y === 0 && insideBuilding(game.arena.buildings, p)) ||
-        (game.arena.multi && p.y < 2 * storey && (p.z < -19 || p.x > 23))
-      )
-        indoor = true
+      indoor = surfaceAt(game, game.player) === 'lobby'
     }
     if (indoor) dry.connect(this.room)
     this.mix?.gun(g, voice.playbackRate.value, indoor ? this.room : undefined)
@@ -193,6 +184,7 @@ export class Sound {
   }
   private mix?: Mix
   engine(car?: Car, g?: Game) {
+    this.foley?.rescue(this.prefs.muted ? undefined : g)
     this.mix?.traffic(this.prefs.muted ? undefined : g)
     this.mix?.engine(this.prefs.muted ? undefined : car)
   }
@@ -202,7 +194,6 @@ export class Sound {
       if (
         [
           'ignition',
-          'foot',
           'select',
           'wave',
           'loaded',
@@ -322,11 +313,6 @@ export class Sound {
         if (name === 'combo')
           for (let i = 0; i < 3; i++) t('sine', 425 + i * 185, 416 + i * 181, 0.31, 0.22, 0.049 * i)
         break
-      case 'foot':
-        this.stepLeft = !this.stepLeft
-        t('noise', this.stepLeft ? 236 : 266, 87, 0.166, 0.286)
-        t('noise', 1755, 341, 0.178, 0.09, 0.02)
-        break
       case 'search':
         t('noise', 3400, 290, 0.23, 0.38)
         t('triangle', 246, 79, 0.15, 0.3, 0.024)
@@ -431,8 +417,19 @@ export class Sound {
     }
   }
   event(e: GameEvent, g: Game) {
-    if (e.type === 'crash' && !this.prefs.muted) this.mix?.impact(e.hit, g)
-    else if (e.type === 'shot') this.fire(e.gun, g)
+    if (this.prefs.muted) return
+    if (e.type === 'foot') this.foley?.step(e, g, this.prefs.footsteps)
+    else if (e.type === 'ping') {
+      const dx = e.p.x - g.player.x,
+        dz = e.p.z - g.player.z
+      const d = Math.hypot(dx, dz, g.player.y - e.p.y)
+      if (d > 30) return
+      const pan = clamp((dx * Math.cos(g.cameraYaw) - dz * Math.sin(g.cameraYaw)) / (d || 1), -0.9, 0.9)
+      const level = clamp(8 / (d + 1), 0, 1) * (1 - d / 30) * (g.arena.visible(g.eye, e.p) ? 1 : 0.28)
+      this.mix?.ping(level, pan)
+    } else if (e.type === 'voice') this.foley?.voice(e.key, e.z, g)
+    else if (e.type === 'crash') this.mix?.impact(e.hit, g)
+    else if (e.type === 'shot') this.fire(e.gun, g, e.mounted)
     else if (e.type === 'sound') {
       // The pump cue includes its own timed metallic accents. The synth is a fallback.
       if (e.name === 'pump' && this.shots) return

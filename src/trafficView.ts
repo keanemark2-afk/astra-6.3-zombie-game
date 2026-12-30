@@ -25,6 +25,21 @@ function driver(parent: T.Object3D, c: Car) {
   const render = buildVehicle(group, c, c.paintSeed ?? 0)
   const lamps = new T.Group()
   group.add(lamps)
+  const strobes =
+    c.kind === 'patrol'
+      ? sides.map((side) => {
+          const color = side < 0 ? 0xff182c : 0x268aff
+          const lamp = glow(lamps, [side * 0.39, c.h + 0.18, 0], color, 3.9, 0.86, 1.94)
+          const grille = glow(lamps, [side * 0.32, 0.71, -c.l - 0.145], color, 1.48, 0.85, 0.58)
+          const pool = new T.Mesh(lightPool, glowMat.clone())
+          pool.material.color.setHex(color)
+          pool.scale.x = 1.67
+          pool.rotation.x = -Math.PI / 2
+          pool.position.set(side * 2, 0.079, 0)
+          lamps.add(pool)
+          return { lamp, grille, pool }
+        })
+      : []
   const wash = new T.Mesh(lightPool, glowMat)
   wash.rotation.x = -Math.PI / 2
   wash.position.set(0, 0.058, -c.l - 3.66)
@@ -34,13 +49,19 @@ function driver(parent: T.Object3D, c: Car) {
   return {
     group,
     source: c,
-    render(car: Car) {
+    render(car: Car, flash: number) {
       this.source = car
       group.visible = true
       render(car)
       lamps.visible = !car.recoil?.flight
       lamps.position.set(car.x, 0, car.z)
       lamps.rotation.y = car.yaw
+      for (const [i, s] of strobes.entries()) {
+        const intensity = i === flash ? 1 : 0.05
+        s.lamp.material.opacity = intensity
+        s.grille.material.opacity = intensity
+        s.pool.material.opacity = intensity * 0.47
+      }
     },
   }
 }
@@ -120,14 +141,14 @@ export class TrafficView {
   private delivery?: ReturnType<typeof marker>
   private rivals: T.Group[] = []
   constructor(private parent: T.Group) {}
-  private car(c: Car, eye: Pt, rival = -1) {
+  private car(c: Car, eye: Pt, rival = -1, flash = -1) {
     if (dist(eye, c) > 133) return
     const key = c.kind
     let slots = this.pool.get(key)
     if (!slots) this.pool.set(key, (slots = []))
     let slot = slots.find((s) => s.source === c && !s.group.visible) ?? slots.find((s) => !s.group.visible)
     if (!slot) slots.push((slot = driver(this.parent, c)))
-    slot.render(c)
+    slot.render(c, flash)
     if (rival < 0) return
     let mark = this.rivals[rival]
     if (!mark) {
@@ -150,6 +171,10 @@ export class TrafficView {
     if (this.delivery) this.delivery.root.visible = false
     if (!w) return
     for (const c of w.traffic.nearby) this.car(c, eye)
+    for (const unit of w.police.units) {
+      const flash = Math.floor(t * 4.5 + unit.id) % 2
+      this.car(unit.car, eye, -1, w.police.level ? flash : -1)
+    }
     const j = w.job
     if (j?.kind === 'race') {
       j.rivals.forEach(({ car }, i) => this.car(car, eye, i))

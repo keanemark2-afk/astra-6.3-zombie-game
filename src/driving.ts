@@ -1,9 +1,19 @@
 import { collide, PanelDamage, type Crash, type ContactTest, type Recoil } from './crash'
 import type { Obstacle } from './arena'
 import { approach, clamp, type Pt, type Vec } from './math'
-import { lane, mileage, slope } from './highway'
+import { mileage } from './highway'
 
-import { catalog, dimensions, newTune, stats, type Make, type Tune } from './collection'
+import {
+  fittedSlots,
+  mounts,
+  slotBit,
+  catalog,
+  dimensions,
+  newTune,
+  stats,
+  type Make,
+  type Tune,
+} from './collection'
 export { models, fleetModels, type Make } from './collection'
 export const isVehicle = (b: Obstacle): b is Obstacle & { type: Make } => Object.hasOwn(catalog, b.type)
 export const gates = [
@@ -25,15 +35,46 @@ export class Car {
   personal = false
   paintSeed?: number
   blood = 0
+  readonly barrels = Array.from({ length: mounts.length + 1 }, () => ({
+    yaw: 0,
+    pitch: 0,
+    cooldown: 0,
+    heat: 0,
+    hot: false,
+    flash: 0,
+  }))
+  get turret() {
+    return this.barrels[this.tune.mount]
+  }
+  selectWeapon(slot: number) {
+    const list = fittedSlots(this.tune)
+    if (!list.length) return false
+    const selected =
+      slot > 0 ? slot : list[(list.indexOf(this.tune.mount) + (slot < 0 ? -1 : 1) + list.length) % list.length]
+    if (!list.includes(selected) || selected === this.tune.mount) return false
+    this.tune.mount = selected
+    return true
+  }
+  get armed() {
+    return this.tune.setup === 3 || this.tune.mount > 0
+  }
+  get mountHeight() {
+    return (
+      this.h +
+      (this.kind === 'wagon'
+        ? 0.68
+        : this.kind === 'cab' || this.kind === 'patrol' || this.kind === 'pickup'
+          ? 0.555
+          : 0.341)
+    )
+  }
   readonly damage = new PanelDamage()
   driver = false
   merging = false
   recoil?: Recoil
   scrape = 0
-  docking = false
-  docked = false
   tuneUp(tune: Tune) {
-    this.tune = { ...tune }
+    this.tune = { ...tune, fitted: tune.fitted | slotBit(tune.mount) }
     this.spec = stats(this.kind, tune)
     this.personal = true
     return this
@@ -64,6 +105,7 @@ export class Car {
   load = 0
   shift = 0
   private spent = false
+  // Reference speed for the power curve and camera. It's not a governor.
   get topSpeed() {
     const highway = clamp(mileage(this.x) / 42, 0, 1)
     return this.spec.speed * (1.16 + highway * 0.74) * (1 - this.damage.wear * 0.139)
@@ -168,7 +210,6 @@ export class Car {
     this.recoil = undefined
     this.damage.spin = 0
     this.merging = false
-    this.docked = this.docking = false
     this.occupied = this.braking = false
     this.boosting = false
     this.load = this.shift = 0
@@ -211,6 +252,14 @@ export function overlap(a: Car, b: Pt, w: number, l: number, yaw = 0) {
   )
     return { depth, nx, nz }
 }
+// As air resistance rises, each additional km/h takes longer. Continue
+// delivering positive torque across the rated speed, including after boost.
+export function pull(ratio: number) {
+  if (ratio <= 1) return 1 - 0.66 * ratio * ratio
+  const over = ratio - 1
+  return 0.34 / (1 + (1.32 / 0.34) * over + 110 * over * over)
+}
+
 export function drive(
   car: Car,
   dt: number,
@@ -219,73 +268,99 @@ export function drive(
   brake: boolean,
   contact: ContactTest,
   boost = false,
-  open = false,
+  onPavement = true,
+  betweenSteps?: (car: Car) => void,
 ) {
+  // At racing speeds sample the whole trip, so a fast build can't skip
+  // thin walls, other cars or zombies between two simulation ticks.
+  const travel = (Math.hypot(car.speed, car.slip) + car.spec.thrust * 2.56 * dt) * dt
+  const steps = Math.max(1, Math.min(64, Math.ceil(travel / 1.25)))
+  let hit: Crash | undefined
+  for (let i = 0; i < steps; i++) {
+    const impact = driveStep(car, dt / steps, throttle, steering, brake, contact, boost, !onPavement)
+    if (impact && (!hit || hit.scrape)) hit = impact
+    if (i + 1 < steps) betweenSteps?.(car)
+  }
+  return hit
+}
+
+// Only the steering rack returns to neutral. A coasting car keeps its heading.
+function steeringAngle(car: Car, dt: number, input: number, brake: boolean, loose = false) {
   const model = car.spec,
-    prev = car.speed,
-    gear = car.gear
-  car.impact = Math.max(0, car.impact - dt)
-  car.scrape = Math.max(0, car.scrape - dt)
-  car.damage.update(dt)
-  steering = clamp(steering, -1, 1)
-  throttle = clamp(throttle, -1, 1)
-  const speed = Math.abs(prev)
-  // A faster rack and stronger lateral grip above 200 km/h keep the
-  // wheel response predictable as the road's curvature arrives faster.
-  const aero = Math.max(0, speed - 54)
-  // Gentle lane following while cruising. Any steering or handbrake overrides it.
-  if (
-    !steering &&
-    !brake &&
-    (!open || Math.abs(car.z - lane(car.x)) < 8.6) &&
-    mileage(car.x) > 15 &&
-    prev > 7 &&
-    Math.abs(Math.sin(car.yaw)) > 0.78
-  ) {
-    const sign = Math.sign(Math.sin(car.yaw)),
-      x = car.x - sign * clamp(speed * (0.34 - Math.min(0.19, aero * 0.004)), 4, 20)
-    const heading =
-      (sign * Math.PI) / 2 - Math.atan(slope(x)) + sign * clamp((lane(car.x) - car.z) * 0.044, -0.27, 0.27)
-    const delta = car.yaw - heading
-    steering = clamp(Math.atan2(Math.sin(delta), Math.cos(delta)) * (2 + speed * 0.068), -0.84, 0.84)
-  }
-  car.steer = approach(car.steer, steering, steering ? 10 + aero * 0.19 : 15 + aero * 0.19, dt)
-  const braking = throttle * prev < 0
-  car.braking = brake || braking || car.docking
-  car.throttle(dt, car.braking ? 0 : throttle, boost)
-  const limit = throttle > 0 ? car.topSpeed * (car.boosting ? 1.28 : 1) : 9
-  if (car.braking || !throttle || speed > limit) {
-    const decel =
-      brake || car.docking
-        ? (18 + speed * 0.21) * model.grip
-        : braking
-          ? (22 + speed * 0.24) * model.grip
-          : throttle
-            ? 8
-            : 1.8 + speed * 0.147
-    car.speed = Math.sign(prev) * Math.max(0, speed - decel * dt)
-  } else {
-    const torque = (car.boosting ? 2.04 : 1.14) * (car.shift > 0 ? 0.59 : 1)
-    car.speed = clamp(
-      prev + dt * model.thrust * torque * throttle * (1 - 0.66 * (speed / limit) ** 2),
-      -9,
-      limit,
-    )
-  }
+    speed = Math.abs(car.speed),
+    aero = Math.max(0, speed - 54)
+  car.steer = approach(car.steer, clamp(input, -1, 1), (input ? 10 : 15) + aero * 0.19, dt)
+  if (Math.abs(car.steer) < 0.0001) car.steer = 0
   const turn =
-    ((1 + aero * 0.056) * -car.steer * clamp(car.speed * 0.39, -model.turn, model.turn) * (brake ? 1.52 : 1)) /
+    ((1 + Math.min(0.36, aero * 0.012)) *
+      -car.steer *
+      clamp(car.speed * 0.39, -model.turn, model.turn) *
+      (brake ? 1.52 : 1)) /
     (1 + speed * 0.026 + Math.max(0, speed - 24) * 0.03)
   const angle = (turn + car.damage.spin) * dt
   // Preserve lateral momentum as the chassis turns. Pulling the handbrake breaks rear grip.
   car.slip = approach(
     car.slip + angle * car.speed,
     0,
-    brake && speed > 4 ? 2.5 : (11 + speed * 0.09 + aero * 0.55) * model.grip,
+    (brake && speed > 4 ? 2.5 : (11 + speed * 0.09 + aero * 0.55) * model.grip * (loose ? 0.52 : 1)) *
+      (car.tune.setup === 2 ? (brake ? 0.55 : 0.63) : 1),
     dt,
   )
   car.skid = clamp((Math.abs(car.slip) - 1.05) * 0.7 + (brake && speed > 4 ? 0.7 : 0), 0, 1)
   car.roll = approach(car.roll, -turn * car.speed * 0.003, 7, dt)
+  return angle
+}
+
+function driveStep(
+  car: Car,
+  dt: number,
+  throttle: number,
+  steering: number,
+  brake: boolean,
+  contact: ContactTest,
+  boost: boolean,
+  loose: boolean,
+) {
+  const model = car.spec,
+    prev = car.speed,
+    gear = car.gear
+  throttle = clamp(throttle, -1, 1)
+  const speed = Math.abs(prev)
+  const braking = throttle * prev < 0
+  car.braking = brake || braking
+  car.throttle(dt, car.braking ? 0 : throttle, boost)
+  if (car.braking || !throttle) {
+    const hardStop = 0.027 * Math.max(0, speed * speed - 16 * 16)
+    const decel = car.braking
+      ? ((brake ? 18 + speed * 0.21 : 22 + speed * 0.24) + hardStop) * model.braking * (loose ? 0.66 : 1)
+      : 1.8 + speed * 0.147
+    car.speed = Math.sign(prev) * Math.max(0, speed - decel * dt)
+  } else {
+    const torque = (car.boosting ? 2.04 * (1 + 0.025 * (car.tune.jet - 10)) : 1.14) * (car.shift > 0 ? 0.59 : 1)
+    const reference = throttle > 0 ? car.topSpeed * (car.boosting ? 1.28 + (car.tune.jet - 10) * 0.012 : 1) : 9
+    const change = dt * model.thrust * torque * throttle * pull(speed / reference)
+    car.speed = throttle > 0 ? prev + change : Math.max(-9, prev + change)
+  }
+  if (loose) car.speed *= Math.exp(-dt * (0.24 + speed * 0.009))
   car.pitch = approach(car.pitch, clamp((car.speed - prev) / dt, -18, 18) * 0.0022, 8, dt)
+  const hit = steerAndMove(car, dt, steering, brake, contact, loose)
+  if (car.gear > gear && gear > 0) car.shift = 0.115 / model.shiftRate
+  return hit
+}
+
+export function steerAndMove(
+  car: Car,
+  dt: number,
+  steering: number,
+  brake: boolean,
+  contact: ContactTest,
+  loose = false,
+) {
+  car.impact = Math.max(0, car.impact - dt)
+  car.scrape = Math.max(0, car.scrape - dt)
+  car.damage.update(dt)
+  const prev = car.speed
+  const angle = steeringAngle(car, dt, steering, brake, loose)
   const before = { x: car.x, z: car.z, yaw: car.yaw }
   car.yaw += angle
   const c = Math.cos(car.yaw),
@@ -311,7 +386,6 @@ export function drive(
     }
   }
   car.speed = -vx * s - vz * c
-  if (car.gear > gear && gear > 0) car.shift = 0.115
   const limitSlip = (impact && !impact.scrape) || car.impact ? 14 : 6
   car.slip = clamp(vx * c - vz * s, -limitSlip, limitSlip)
   car.spin -= (car.speed * dt) / 0.365
@@ -335,7 +409,7 @@ export class Drift {
     this.meters = this.settled = 0
   }
   tick(dt: number, car: Car | undefined, handbrake: boolean) {
-    if (!car || car.speed < 5 || car.impact || car.scrape || car.docking || car.air) {
+    if (!car || car.speed < 5 || car.impact || car.scrape || car.air) {
       this.reset()
       return 0
     }

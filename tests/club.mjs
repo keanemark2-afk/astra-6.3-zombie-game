@@ -13,7 +13,9 @@ export async function club(page, visual = false) {
   await snap('dealer')
   assert(await button('club-buy').isDisabled())
   if (visual) {
-    for (let i = 0; i < 10; i++) {
+    const total = await button('club-pick').count()
+    assert.equal(total, 17)
+    for (let i = 0; i < total; i++) {
       await pick('club-pick', i)
       await snap('car' + i)
       for (const [name, yaw] of [
@@ -79,7 +81,7 @@ export async function club(page, visual = false) {
     page.evaluate((d) => {
       const { game: g } = window.inspectGame()
       for (let i = 0; i < 3200 && g.world.job && (d < 0 || g.world.job.meters < d); i++) {
-        g.tick(1 / 90, { forward: 1, strafe: 0, boost: true })
+        g.tick(1 / 90, { forward: 1, strafe: window.roadInput(g.vehicle, window.previewTools), boost: true })
         g.events.length = 0
       }
     }, target)
@@ -98,12 +100,14 @@ export async function club(page, visual = false) {
   assert.ok(state.credits >= 305)
   await key('g')
   await pick('club-tab', 1)
-  await pick('club-pick', 0)
+  await page.getByRole('button', { name: 'Nissan GT-R Nismo', exact: true }).click()
   await pick('club-paint', 5)
   await pick('club-buy')
   const cost = state.credits - 245
   assert.equal((await info()).credits, cost)
   await pick('club-kit', 3)
+  await pick('club-setup', 3)
+  assert.equal(await button('club-setup', 3).getAttribute('aria-pressed'), 'true')
   await snap('owned')
   assert.equal((await info()).credits, cost - 45)
   await page.reload()
@@ -120,13 +124,18 @@ export async function club(page, visual = false) {
   console.log('Reloaded', state)
   assert.equal(state.tune.paint, 5)
   assert.equal(state.tune.armor, 1)
+  assert.equal(state.tune.setup, 3)
+  await snap('combat')
   await key('g')
+  await pick('club-setup', 0)
+  assert.equal((await info()).tune.setup, 0)
   await pick('club-pick', 0)
   await pick('club-route')
   const park = async (target) =>
     page.evaluate((x) => {
       const { game: g } = window.inspectGame()
-      for (let i = 0; i < 650 && g.player.x > x; i++) g.tick(1 / 90, { forward: 1, strafe: 0 })
+      for (let i = 0; i < 800 && g.player.x > x; i++)
+        g.tick(1 / 90, { forward: g.vehicle.speed < 10 ? 1 : 0, strafe: 0, brake: g.player.x < -64 })
     }, target)
   await park(-30)
   await snap('approach')
@@ -251,11 +260,11 @@ export async function fleet(page) {
     club.change('club-tab', 1)
     for (const id of club.list) career.buy(id)
     club.change('club-tab', 0)
-    if (career.owned.length !== 17) throw new Error('Missing fleet models')
+    if (career.owned.length !== 24) throw new Error('Missing fleet models')
   })
   const captures = []
   for (let pass = 0; pass < 3; pass++) {
-    for (let index = 0; index < 17; index++) {
+    for (let index = 0; index < 24; index++) {
       const data = await page.evaluate(
         ({ index, pass }) => {
           const { club, game: g, career, view } = window.inspectGame()
@@ -289,7 +298,7 @@ export async function fleet(page) {
     })
     captures.push(memory)
   }
-  console.log('51 swaps, repairs and resprays', captures)
-  assert.equal(captures.at(-1).models, 17)
+  console.log('72 swaps, repairs and resprays', captures)
+  assert.equal(captures.at(-1).models, 24)
   assert.deepEqual(captures[2], captures[1])
 }

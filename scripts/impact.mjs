@@ -8,14 +8,18 @@ let wav = readFileSync('audio/shots.wav')
 const start = wav.indexOf('data') + 8,
   rate = wav.readUInt32LE(24)
 assert.equal(rate, 44100)
-if (wav.length - start === 28 * 2 * rate) {
-  wav = Buffer.concat([wav, Buffer.alloc(3 * 2 * rate)])
+if ([28, 31].includes((wav.length - start) / (2 * rate))) {
+  wav = Buffer.concat([wav, Buffer.alloc(GUNS.length * 2 * rate - (wav.length - start))])
   wav.writeUInt32LE(wav.length - 8, 4)
   wav.writeUInt32LE(wav.length - start, start - 4)
 }
 assert.equal(wav.length - start, GUNS.length * 2 * rate)
 // Bass, midrange, decay, early reflections, pitch of the metal accents
 const styles = {
+  swift: [116, 418, 0.037, 0.027, 1990],
+  glacier: [77, 329, 0.088, 0.065, 1424],
+  halo: [146, 285, 0.031, 0.033, 1557],
+  lance: [57, 206, 0.129, 0.079, 974],
   coyote: [85, 311, 0.082, 0.091, 1293],
   breach: [48, 135, 0.13, 0.037, 681],
   volta: [123, 338, 0.043, 0.058, 1708],
@@ -80,6 +84,13 @@ for (const [index, g] of GUNS.entries()) {
     tone(0.024, 0.068, 1270, 26, 0.094)
   } else {
     noise(0.03, 3.84, 52, 612, len, 0.008)
+    if (g.id === 'halo') tone(0.004, 0.39, 532, 368, 0.058)
+    if (g.id === 'glacier') for (const u of [0, 1, 2]) tone(0.013 * u, 0.33, 1310 + u * 530, 403, 0.094)
+    if (g.id === 'lance') {
+      tone(0.003, 0.74, 113, 2291, 0.21, 0.054)
+      snap(0.28, 0.79, 891)
+    }
+    if (g.id === 'swift') snap(0.032, 0.6, 1480)
     if (g.id === 'volta') tone(0.008, 0.5, 818, 1832, 0.083, 0.052)
     if (g.id === 'coyote') {
       snap(0.182, 1.2, 1095)

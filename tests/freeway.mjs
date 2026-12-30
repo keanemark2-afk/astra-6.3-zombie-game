@@ -10,6 +10,13 @@ export async function freeway(page) {
     await page.evaluate(() => {
       const { game: g, sound } = window.inspectGame()
       g.queue = ['drifter']
+      const controls = window.inspectGame().controls
+      const poll = controls.poll.bind(controls)
+      controls.poll = (game, dt) => {
+        const cmd = poll(game, dt)
+        if (game.vehicle && cmd.forward) cmd.strafe = window.roadInput(game.vehicle, window.previewTools)
+        return cmd
+      }
       g.nextSpawn = 600
       g.enemies = []
       const tap = sound.ctx.createAnalyser()
@@ -134,16 +141,33 @@ export async function cabin(page) {
     const high = needles[1].rotation.z
     const active = mirror.mount.visible
     const topGear = gear.map === gears.get(v.gear)
+    // The gauge should expand past the old 480 km/h face and shrink again at rest.
+    v.speed = 300
+    window.frame(0)
+    const expanded = view.cabin.dial
+    const fastNeedle = needles[1].rotation.z
     v.speed = -5
     window.frame(0)
     const reverse = gear.map === gears.get(-1)
     prefs.quality = 0
     view.resize()
     window.frame(0)
-    return { changed, active, high, topGear, reverse, reduced: !mirror.mount.visible }
+    return {
+      changed,
+      active,
+      high,
+      topGear,
+      expanded,
+      fastNeedle,
+      reset: view.cabin.dial,
+      reverse,
+      reduced: !mirror.mount.visible,
+    }
   })
   console.log('Live rear view and instruments', result)
   assert.ok(result.changed > 100)
   assert.ok(result.active && result.topGear && result.reverse && result.reduced)
   assert.ok(Math.abs(result.high + 1.178) < 0.01)
+  assert.ok(result.expanded >= 1080 && result.reset === 480)
+  assert.ok(Math.abs(result.fastNeedle - (2.356 - (1080 / result.expanded) * 4.712)) < 0.01)
 }

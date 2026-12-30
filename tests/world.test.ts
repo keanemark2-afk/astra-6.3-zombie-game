@@ -1,10 +1,11 @@
+import { roadInput } from './roadInput.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ARENAS, MOTEL, type Layout } from '../src/arena'
 import { Game, idle, type Input } from '../src/game'
 import { fleetModels } from '../src/driving'
 import { bypass, crossStreets, divide, halfRoute, prize } from '../src/county'
-import { lane, exitZ } from '../src/highway'
+import { lane, slope, exitZ } from '../src/highway'
 import { WEST } from '../src/west'
 import { dist } from '../src/math'
 
@@ -18,7 +19,7 @@ const roam = (map: Layout = MOTEL) => {
   return g
 }
 for (const map of ARENAS) {
-  test(map.name + ' can reach the other courtyard with normal throttle, turn and drive back', () => {
+  test(map.name + ' can reach the other courtyard with manual steering, turn and drive back', () => {
     const g = roam(map)
     const w = g.world!,
       original = g.caches
@@ -34,7 +35,7 @@ for (const map of ARENAS) {
       let km = 0
       for (let j = 0; j < 9600; j++) {
         const old = g.layout
-        step(g, { forward: 1, boost: round === 1 })
+        step(g, { forward: 1, boost: round === 1, strafe: roadInput(vehicle, { lane, slope }) })
         if (old !== g.layout) {
           assert.ok(!crossed)
           crossed = true

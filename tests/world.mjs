@@ -12,6 +12,11 @@ export async function world(page) {
   await snap('menu')
   await act('world')
   await wait(() => window.inspectGame().game.time > 0)
+  const townsReady = () =>
+    page.evaluate(
+      () => [...window.inspectGame().view.stages.values()].filter((s) => s.environment.ground.loaded).length,
+    )
+  assert.equal(await townsReady(), 2)
   await snap('start')
   await key('Tab')
   await wait(() => window.inspectGame().mode === 'arsenal')
@@ -34,7 +39,7 @@ export async function world(page) {
     const state = await page.evaluate((d) => {
       const { game: g } = window.inspectGame()
       for (let i = 0; i < 8500 && g.world.distance(g.player) < d; i++) {
-        g.tick(1 / 90, { forward: 1, strafe: 0, boost: true })
+        g.tick(1 / 90, { forward: 1, strafe: window.roadInput(g.vehicle, window.previewTools), boost: true })
         g.events.length = 0
       }
       return [g.layout.theme, g.world.distance(g.player), g.vehicle.kind]
@@ -54,6 +59,7 @@ export async function world(page) {
   await drive(3000, 'return')
   await drive(3072, 'arrival')
   assert.equal(await page.evaluate(() => window.inspectGame().game.layout.theme), 'cinema')
+  assert.equal(await townsReady(), 2)
   await page.evaluate(() => {
     const { game: g } = window.inspectGame()
     for (let i = 0; i < 450 && g.player.x < -22; i++) {

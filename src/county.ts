@@ -1,6 +1,9 @@
+import { floorPlan, venue, type Residence } from './residences'
+import { countySection } from './routes'
+import { railCrossing, roadside, woodland, type Lot } from './roadside'
 import type { GunID } from './content'
 import { Car } from './driving'
-import { exitZ, lane, stretch } from './highway'
+import { exitZ, lane, mileage, shoulder, stretch } from './highway'
 import type { Pt } from './math'
 import { WEST } from './west'
 
@@ -11,6 +14,8 @@ export const divide = WEST.edge - halfRoute
 export const crossStreets = [96, 192, 384, 576, 768, 960, 1152, 1344, 1440]
 export const bypass = 81
 export const boundary = 110
+// Open tarmac on the inside of the first bend, entered from the supply road.
+export const skidPad = { x: WEST.edge - 228, z: exitZ - 6, w: 72, d: 31 }
 export const tunnel = 1440 + 12
 export const gantries = [64, 314, 510, 688, 912, 1104, 1282, 1410]
 export const opposite = (p: Pt) => ({ x: 2 * divide - p.x, z: 2 * exitZ - p.z })
@@ -45,11 +50,24 @@ export type CountyBox = {
   w: number
   d: number
   h: number
-  style: 'fence' | 'pillar' | 'wall' | 'counter' | 'container' | 'tank' | 'arch' | 'tunnel' | 'lamp' | 'palm'
+  plant?: boolean
+  residence?: Residence
+  style:
+    | 'fence'
+    | 'pillar'
+    | 'wall'
+    | 'counter'
+    | 'container'
+    | 'tank'
+    | 'arch'
+    | 'tunnel'
+    | 'lamp'
+    | 'landscape'
 }
 export function countyPlan(cinema: boolean) {
   const sites = stops(cinema)
   const boxes: CountyBox[] = []
+  const rooms: Residence[] = []
   const put = (style: CountyBox['style'], x: number, z: number, w: number, d: number, h: number) =>
     boxes.push({ style, x, z, w, d, h })
   const strip = (a: number, b: number, z: number, h: number, style: CountyBox['style'] = 'fence') =>
@@ -70,16 +88,11 @@ export function countyPlan(cinema: boolean) {
       const x = WEST.edge - d
       const clear = (z: number) => !sites.some((s) => Math.abs(x - s.x) < 20 && Math.abs(z - s.z) < 26)
       const pole = lane(x) + side * 10.7
-      if (clear(pole) && gantries.every((n) => Math.abs(n - d) > 8)) put('lamp', x, pole, 0.37, 0.37, 8)
-      const grove = lane(x) + side * (19 + (d % 13))
-      if (clear(grove) && (d < 290 || (d > 555 && d < 973) || d > 1200))
-        put('palm', x, grove, 0.58, 0.58, 8 + (d % 9))
-      if (d % 96 === 48 && d > 96) put('lamp', x, exitZ + side * (bypass + 7), 0.37, 0.37, 8)
-    }
-    for (const d of [285, 470, 661, 873, 1046, 1240]) {
-      const x = WEST.edge - d,
-        z = exitZ + side * 60
-      for (const k of [-1, 1]) put(d % 2 === 0 ? 'tank' : 'container', x + k * 9, z, 7, 6, d % 2 === 0 ? 9 : 3)
+      const zone = countySection(Math.floor(d / 96), cinema).zone
+      const height = woodland(zone) || zone === 'farm' ? 1.05 : 8
+      if (clear(pole) && gantries.every((n) => Math.abs(n - d) > 8)) put('lamp', x, pole, 0.37, 0.37, height)
+
+      if (d % 96 === 48 && d > 96) put('lamp', x, exitZ + side * (bypass + 7), 0.37, 0.37, height)
     }
   }
   for (const { x, z, side, id } of sites) {
@@ -101,9 +114,56 @@ export function countyPlan(cinema: boolean) {
         id % 2 ? 7 : 3,
       )
   }
-  return { sites, boxes }
+  const blocks = Array.from({ length: 16 }, (_, i) => {
+    const section = countySection(i, cinema)
+    const x0 = WEST.edge - i * 96
+    const tile = { section, x0, length: 96, axis: lane, seed: 517 + i * 679 + (cinema ? 739 : 0) }
+    if (railCrossing(section)) {
+      const x = x0 - 48
+      for (const side of [-1, 1])
+        for (const z of [14, 51]) put('landscape', x, lane(x) + side * z, 2.1, 1.5, 9.8)
+    }
+    const available = ({ x, z, w, d }: Lot) => {
+      const a = WEST.edge - x,
+        y = Math.abs(z - exitZ)
+      if (
+        Math.abs(x - skidPad.x) < (skidPad.w + w) / 2 + 1 &&
+        Math.abs(z - skidPad.z) < (skidPad.d + d) / 2 + 1
+      )
+        return false
+      if (a - w / 2 < 47 || a + w / 2 > tunnel - 5 || y + d / 2 > boundary - 1) return false
+      if (crossStreets.some((j) => Math.abs(j - a) < 9 + w / 2) || Math.abs(y - bypass) < 9 + d / 2)
+        return false
+      if (sites.some((st) => Math.abs(x - st.x) < 23 + w / 2 && Math.abs(z - st.z) < 29 + d / 2)) return false
+      if (Math.abs(z - lane(x)) < 11 + d / 2) return false
+      return !boxes.some((b) => Math.abs(b.x - x) < 1 + (b.w + w) / 2 && Math.abs(b.z - z) < 1 + (b.d + d) / 2)
+    }
+    const lots = roadside(tile, available)
+    for (const lot of lots) {
+      const { kind, x, z, w, d, h } = lot
+      const theme = venue(lot, section.zone)
+      const residence = theme && Object.assign(lot, { room: floorPlan(lot, theme) })
+      if (residence) rooms.push(residence)
+      const plant = ['pine', 'tree', 'aspen', 'palm', 'cactus'].includes(kind)
+      boxes.push({ style: 'landscape', x, z, w, d, h, plant, residence })
+    }
+    return { ...tile, lots }
+  })
+  return { sites, boxes, blocks, rooms }
 }
 export type CountyPlan = ReturnType<typeof countyPlan>
+// The marked drift pad and forecourts have the same grip as the roads.
+export function paved(plan: CountyPlan, p: Pt) {
+  const d = mileage(p.x),
+    offset = Math.abs(p.z - exitZ)
+  return (
+    Math.abs(p.z - lane(p.x)) <= shoulder ||
+    (d >= 96 && d <= 1440 && Math.abs(offset - bypass) <= 6) ||
+    (offset <= 87 && crossStreets.some((c) => Math.abs(d - c) <= 6)) ||
+    (Math.abs(p.x - skidPad.x) <= skidPad.w / 2 && Math.abs(p.z - skidPad.z) <= skidPad.d / 2) ||
+    plan.sites.some((s) => Math.abs(p.x - s.x) <= 19.5 && Math.abs(p.z - s.z + s.side * 4) <= 26)
+  )
+}
 export const countyPlans = [countyPlan(false), countyPlan(true)]
 export function countyCars(plan: CountyPlan) {
   const cars: Car[] = []

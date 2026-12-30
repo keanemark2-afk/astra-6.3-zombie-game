@@ -3,7 +3,7 @@ import * as T from 'three'
 import { GUNS, type Gun, type GunID } from './content'
 import type { Game } from './game'
 import { weather, glow, metal, neon, shade, Shapes, type XYZ, type Color } from './geometry'
-import { mix, TAU, clamp } from './math'
+import { mix, TAU, clamp, approach } from './math'
 const coal = 0x121b23,
   gunmetal = 0x344650,
   steel = 0x637781,
@@ -15,9 +15,13 @@ type Model = { base: T.Group; spinner: T.Group; tip: T.Vector3; top: number }
 const finish = metal.clone()
 weather(finish, 2.43, 0.29)
 
-const compactGun = (id: GunID) => ['ace', 'buzz', 'service', 'leech', 'eagle', 'magnum'].includes(id)
+const compactGun = (id: GunID) => ['ace', 'buzz', 'service', 'leech', 'eagle', 'magnum', 'swift'].includes(id)
 const lengths: Record<GunID, number> = {
   coyote: 0.78,
+  swift: 0.272,
+  glacier: 0.59,
+  halo: 0.45,
+  lance: 0.81,
   volta: 0.53,
   breach: 0.51,
   rattler: 0.55,
@@ -144,7 +148,50 @@ function forge(g: Gun): Model {
       s.rod([x * 1.19, 0.008, z], [x * 1.206, 0.008, z], 0.004, rubber, 0.004, 6)
     }
   }
-  if (id === 'coyote') {
+  if (id === 'swift') {
+    shells(0, 0.037, -0.069, 0.122, 0.102, 0.34, 0.022, brass)
+    shells(0, 0.045, -0.056, 0.128, 0.061, 0.22, 0.013, gunmetal)
+    tube(0, 0.034, -0.203, -length, 0.035, coal)
+    accents(0.033, 5, ivory, 0.069, 0.038, 0.012)
+    for (const k of [-1, 1]) e.box(k * 0.043, 0.097, 0.089, 0.013, 0.02, 0.022, color)
+    e.box(0, 0.099, -0.201, 0.012, 0.027, 0.027, light)
+    top = 0.092
+  } else if (id === 'glacier') {
+    shells(0, 0.032, -0.14, 0.237, 0.14, 0.31, 0.04, ivory)
+    for (const k of [-1, 0, 1]) {
+      tube(k * 0.076, 0.025, -0.25, -length, 0.038, steel, 8)
+      for (let i = 0; i < 6; i++) {
+        const z = -0.31 - i * 0.045
+        e.rod([k * 0.076, 0.025, z], [k * 0.076, 0.025, z - 0.018], 0.043, light, 0.043, 8)
+      }
+    }
+    shells(0, 0.017, -0.55, 0.264, 0.134, 0.061, 0.021, ink)
+    ribs(-0.07, 7, 0.113, 0.14)
+    sight(0.023, 0.125)
+  } else if (id === 'halo') {
+    shells(0, 0.032, -0.125, 0.154, 0.134, 0.424, 0.026, 0x1e5e52)
+    tube(0, 0.02, -0.29, -length, 0.061, coal)
+    for (const k of [-1, 1]) {
+      const x = k * 0.09
+      s.rod([x, -0.091, -0.149], [x * 1.5, -0.091, -0.149], 0.116, steel, 0.116, 20)
+      s.rod([x * 1.5, -0.091, -0.149], [x * 1.59, -0.091, -0.149], 0.098, ink, 0.098, 20)
+      e.rod([x * 1.59, -0.091, -0.149], [x * 1.63, -0.091, -0.149], 0.066, color, 0.066, 20)
+      e.box(x, 0.052, -0.099, 0.016, 0.016, 0.327, color)
+    }
+    for (const z of [-0.35, -0.39, -0.43]) tube(0, 0.02, z, z - 0.016, 0.071, brass)
+    sight(0.04, 0.108)
+  } else if (id === 'lance') {
+    shells(0, 0.013, -0.098, 0.168, 0.18, 0.36, 0.032, 0x79203a)
+    for (const k of [-1, 1]) {
+      shells(k * 0.067, 0.018, -0.494, 0.065, 0.101, 0.625, 0.014, steel)
+      e.box(k * 0.044, 0.032, -0.51, 0.026, 0.094, 0.586, color)
+      for (let j = 0; j < 7; j++) s.box(k * 0.094, 0.037, -0.242 - j * 0.069, 0.027, 0.134, 0.037, coal, -0.32)
+    }
+    e.rod([0, 0.021, -0.21], [0, 0.021, -length], 0.028, light)
+    shells(0, 0.011, -0.743, 0.241, 0.156, 0.074, 0.02, ink)
+    ribs(-0.04, 8, 0.109, 0.11)
+    sight(0.044, 0.136)
+  } else if (id === 'coyote') {
     const walnut = 0x85462c
     shells(0, 0.026, -0.064, 0.132, 0.128, 0.39, 0.018, walnut)
     tube(0, 0.05, -0.18, -length, 0.032, gunmetal)
@@ -669,6 +716,7 @@ export class Arms {
   private equipped = -1
   private tip = new T.Vector3()
   private spin = 0
+  private lowered = 0
   constructor() {
     setupLight(this.scene)
     this.holder.add(this.light, ...this.gloves.map(({ rig }) => rig))
@@ -699,7 +747,7 @@ export class Arms {
     this.cam.aspect = aspect
     this.cam.fov = aspect > 1.33 ? 59 : Math.min(82, 59 * Math.pow(1.33 / aspect, 0.52))
     this.cam.updateProjectionMatrix()
-    this.holder.visible = !g.melee
+    this.holder.visible = !g.melee && !g.fighting
     this.tools(g, aspect, motion)
     const reload = Math.sin((Math.PI * g.reloadLeft) / g.reloadTime) * (g.gun.pump ? 0.35 : 1)
     const cycle = clamp(1 - (g.cooldown * g.rate) / g.gun.interval, 0, 1)
@@ -710,30 +758,45 @@ export class Arms {
       model.spinner.rotation.z = ((g.gun.capacity - g.ammo.rounds - 1 + Math.min(1, cycle * 3)) * TAU) / 6
     const high = ['nova', 'gale', 'needle', 'rocket', 'swarm', 'void'].includes(g.gun.id)
     const swap = clamp(g.swapLeft / 0.255, 0, 1)
-    const bob = motion ? p.move * (1 - a * 0.8) * (0.61 + 0.47 * p.sprint) : 0
+    const talking = g.world?.here.neighbours.speech && a < 0.02 && !g.flash && g.cooldown <= 0
+    this.lowered = approach(this.lowered, talking ? 1 : 0, talking ? 10 : 27, dt)
+    const bob = motion ? p.move * (1 - a * 0.8) * (0.61 + 0.47 * p.run) : 0
     const kick = p.kick * (motion ? 0.97 : 0.22)
     const trip = motion && g.trip ? g.trip.elapsed / g.trip.duration : 0
     const travel = Math.sin(Math.PI * trip) * (1 - a)
     const climb = g.trip?.action !== 'jump' ? travel : 0
     const x =
       mix(Math.min(0.222, Math.max(0.122, aspect * 0.158)), 0, a) +
-      Math.cos(p.bob) * 0.013 * bob -
+      Math.cos(p.bob - 0.21) * (0.012 + 0.017 * p.run) * bob -
       0.12 * reload +
       0.024 * climb * Math.sin(trip * Math.PI * 9)
     const y =
       mix(compact ? -0.187 : high ? -0.27 : -0.23, -model.top - 0.018, a) +
-      Math.cos(p.bob * 2) * 0.012 * bob -
+      Math.cos(p.bob * 2 - 0.63) * (0.009 + 0.009 * p.run) * bob -
       0.106 * reload -
       0.278 * swap -
-      0.046 * p.sprint -
+      0.046 * p.run -
+      0.081 * this.lowered -
       0.04 * travel -
       0.107 * climb
     const z = mix(compact ? -0.422 : high ? -0.581 : -0.52, -0.509, a) + 0.071 * kick + 0.048 * reload
     this.holder.position.set(x, y, z)
     this.holder.rotation.set(
-      0.055 * (1 - a) + kick * 0.109 + reload * 0.67 - swap * 0.64 - 0.12 * p.sprint - pump * 0.092,
-      0.166 * (1 - a) * Math.min(1, aspect) - reload * 0.39 + Math.cos(p.bob) * 0.017 * bob + p.sprint * 0.19,
-      -0.055 * (1 - a) + reload * 0.74 - 0.15 * p.sprint - 0.05 * swap - 0.16 * travel - 0.17 * climb,
+      0.055 * (1 - a) +
+        kick * 0.109 +
+        reload * 0.67 -
+        swap * 0.64 -
+        0.12 * p.run -
+        0.31 * this.lowered -
+        pump * 0.092,
+      0.166 * (1 - a) * Math.min(1, aspect) - reload * 0.39 + Math.cos(p.bob) * 0.017 * bob + p.run * 0.19,
+      -0.055 * (1 - a) +
+        reload * 0.74 -
+        0.15 * p.run -
+        0.059 * bob * Math.sin(p.bob) * p.run -
+        0.05 * swap -
+        0.16 * travel -
+        0.17 * climb,
       'YXZ',
     )
     this.spin += dt * (3 + g.spin * 40)

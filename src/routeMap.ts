@@ -1,6 +1,7 @@
 import { bay } from './career'
 import { GUNS } from './content'
-import { bypass, crossStreets, halfRoute } from './county'
+import { bypass, crossStreets, halfRoute, skidPad } from './county'
+import { countySection, regions } from './routes'
 import { lane, mileage, districtAt } from './highway'
 import { gates, isVehicle } from './driving'
 import { X, Z } from './arena'
@@ -40,12 +41,22 @@ export function routeMap(g: Game) {
   const shop = { x: 0, z: STORE.front + 1 }
   const rect = (x: number, z: number, width: number, height: number, color: string) =>
     `<rect x="${x}" y="${z}" width="${width}" height="${height}" fill="${color}"/>`
-  const dots = g.enemies
-    .filter((z) => z.hp > 0)
-    .map((z) => `<circle cx="${z.x}" cy="${z.z}" r=".76" fill="#ff5838" stroke="#291f24" stroke-width=".28"/>`)
-    .join('')
+  const dots =
+    g.enemies
+      .filter((z) => z.hp > 0)
+      .map(
+        (z) => `<circle cx="${z.x}" cy="${z.z}" r=".76" fill="#ff5838" stroke="#291f24" stroke-width=".28"/>`,
+      )
+      .join('') +
+    (g.world?.here.neighbours.people
+      .filter((a) => Math.abs(a.x - p.x) < 110 && Math.abs(a.z - p.z) < 90)
+      .map((a) => {
+        const scout = a.weapon && !a.helped
+        return `<circle cx="${a.x}" cy="${a.z}" r="${scout ? 1.55 : 0.69}" fill="${scout ? '#ffcf53' : '#87ffbd'}" stroke="#101e2a" stroke-width=".24"><title>${a.name} · ${a.job}</title></circle>`
+      })
+      .join('') ?? '')
   const terrain = g.arena.props
-    .filter((b) => b.h < 12 && !isVehicle(b))
+    .filter((b) => b.type !== 'booth' && b.h < 12 && !isVehicle(b))
     .map((b) => rect(b.x1, b.z1, b.w, b.d, b.type === 'wall' ? '#85b7bc' : '#38535e'))
     .join('')
   const road = mileage(p.x) > 0
@@ -142,12 +153,48 @@ export function routeMap(g: Game) {
         : g.world
           ? 'Vault offline'
           : 'Reopens next wave'
+  const signal = g.challenge?.signal
+  const markers = signal
+    ? g
+        .challenge!.stops.map((site, i) => {
+          const active = site === signal
+          return `<g transform="translate(${site.x} ${site.z})"><circle r="3.12" fill="${active ? '#68ffe6' : '#174559'}" stroke="${active ? '#e6fff6' : '#75c4d5'}" stroke-width=".54"/><text fill="${active ? '#092232' : '#fff5d9'}" y="1.38" font-size="4.18" font-weight="bold" text-anchor="middle">${i === 3 ? 'H' : i + 1}</text></g>`
+        })
+        .join('')
+    : ''
   const county = g.world?.here.plan
   const roads =
     county && road
       ? crossStreets.map((d) => rect(WEST.edge - d - 6, -77, 12, 174, '#2c4856')).join('') +
         [-1, 1].map((k) => rect(WEST.edge - 1440, 10 + k * bypass - 6, 1344, 12, '#2c4856')).join('') +
-        county.boxes.map((b) => rect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d, '#94bbbd')).join('') +
+        rect(skidPad.x - skidPad.w / 2, skidPad.z - skidPad.d / 2, skidPad.w, skidPad.d, '#39596a') +
+        `<text x="${skidPad.x}" y="${skidPad.z + 1}" fill="#ffd787" font-size="4.4" text-anchor="middle">DRIFT LOT</text>` +
+        county.boxes
+          .filter((b) => Math.abs(p.x - b.x) < 94 + b.w / 2 && Math.abs(p.z - b.z) < 54 + b.d / 2)
+          .map((b) =>
+            b.residence
+              ? '<g><title>' +
+                b.residence.room.name +
+                '</title>' +
+                rect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d, '#29475b') +
+                b.residence.room.pieces
+                  .filter((p) => p.bottom === 0)
+                  .map((p) =>
+                    rect(
+                      b.x + p.x * b.residence!.side - p.w / 2,
+                      b.z + p.z * b.residence!.side - p.d / 2,
+                      p.w,
+                      p.d,
+                      p.kind === 'wall' ? '#cddfc4' : '#a56852',
+                    ),
+                  )
+                  .join('') +
+                '</g>'
+              : b.plant
+                ? `<circle cx="${b.x}" cy="${b.z}" r="1.5" fill="#337967" stroke="#6ec5a2" stroke-width=".27"/>`
+                : rect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d, b.style === 'landscape' ? '#65879a' : '#94bbbd'),
+          )
+          .join('') +
         county.sites
           .map(
             (b) =>
@@ -167,26 +214,33 @@ export function routeMap(g: Game) {
       ${circuit}${resort}${terrain}${garage}${target}${cars}${towers}${jumps}${cases}
       ${rect(-1.78, shop.z - 1.78, 3.56, 3.56, '#ffc364')}
       <text x="0" y="${shop.z + 1.07}" fill="#11202a" font-weight="900" font-size="3.3" text-anchor="middle">$</text>
-      <rect x="-1.42" y="-1.42" width="2.84" height="2.84" transform="translate(${VAULT.x} ${VAULT.z}) rotate(45)" fill="${g.vaultActive ? '#74ffb9' : '#55957c'}"/>
-      ${dots}
+      <rect opacity="${g.challenge ? 0 : 1}" x="-1.42" y="-1.42" width="2.84" height="2.84" transform="translate(${VAULT.x} ${VAULT.z}) rotate(45)" fill="${g.vaultActive ? '#74ffb9' : '#55957c'}"/>
+      ${dots}${markers}
       <g transform="translate(${p.x} ${p.z}) rotate(${(-(g.vehicle?.yaw ?? p.yaw) * 180) / Math.PI})">
         <circle r="2.8" fill="#fff3cf" opacity=".17"/>
         <path d="M0 -2.3L1.72 1.7L0 .93L-1.72 1.7Z" fill="#fff8df" stroke="#091523" stroke-width=".28"/>
       </g>
     </svg>
     <figcaption>
-      <b>${road ? (g.world?.closest(p)?.name ?? (g.world ? 'Route 9' : districtAt(p.x))) : g.arena.name}</b>
+      <b>${road ? (g.world?.closest(p)?.name ?? (g.world ? regions[countySection(Math.floor(mileage(p.x) / 96), !!g.world.index).zone].name : districtAt(p.x, !g.arena.multi))) : g.arena.name}</b>
       ${g.world ? `<span>${g.world.looted.size}/6 supply stops looted</span><strong>${g.world.waypoint ? '◆ ' + g.world.waypoint.name : '◆ Select a stop to navigate'}</strong>` : ''}
       <span style="color:#6affed">${g.world ? '← ' + g.world.there.layout.name + ' · ' + ((halfRoute * 2 - mileage(p.x)) / 1000).toFixed(2) + ' km' : road ? 'Route 9 · ' + (mileage(p.x) / 1000).toFixed(2) + ' km to town →' : '← Route 9 · West exit'}</span>
       ${g.world && road ? '<span style="color:#ffc364">' + g.world.here.layout.name + ' · ' + (mileage(p.x) / 1000).toFixed(2) + ' km →</span>' : ''}
       <span>▲ &nbsp;You &nbsp; <em>●</em> &nbsp;Horde</span>
+      ${g.world ? '<span style="color:#87ffbd">● Locals &nbsp; <b style="color:#ffcf53">● Scouts</b></span>' : ''}
       <span style="color:#c5bee6">▮ Cars · Circuit gates ${g.gates.size}/4</span>
       ${g.world ? `<button class="garage-pin" data-action="garage-pin" aria-pressed="${g.world.garagePin}" ${job ? 'disabled' : ''}>G &nbsp; ${g.world.garagePin ? 'Clear garage route' : 'Garage'} · ${Math.ceil(dist(p, bay))} m</button>` : ''}
       <strong>$ &nbsp;Gun shop · ${Math.ceil(dist(p, shop))} m</strong>
-      <strong>◆ &nbsp;Vault · ${Math.ceil(dist(p, VAULT))} m</strong>
-      <span>${venueName(!motel)}<br>${status}</span>
+      ${
+        signal
+          ? `<strong>◆ &nbsp;${signal.name} · ${Math.ceil(dist(p, signal))} m</strong><span>Hold the ring on foot for ${signal.hold} seconds.</span>`
+          : g.challenge
+            ? ''
+            : `<strong>◆ &nbsp;Vault · ${Math.ceil(dist(p, VAULT))} m</strong>
+      <span>${venueName(!motel)}<br>${status}</span>`
+      }
       <strong class="cache-count">▣ &nbsp;Loot · ${remaining.length} / ${g.caches.length} left</strong>
-      ${g.world ? '' : '<span>' + streetName(!motel) + ' · Wave ' + (3 * Math.ceil(g.wave / 3) + 1) + ' refill</span>'}
+      ${g.world || g.challenge ? '' : '<span>' + streetName(!motel) + ' · Wave ' + (3 * Math.ceil(g.wave / 3) + 1) + ' refill</span>'}
       <span>B1 power → roof · ${g.relays.filter((s) => s === 2).length}/4</span>
     </figcaption>
   </figure>`

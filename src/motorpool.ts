@@ -1,3 +1,5 @@
+import { axles, hauler, haulerTire } from './hauler'
+import { mountSentry } from './sentryView'
 import { dentedBody, poseVehicle } from './bodyDamage'
 import { finish, sport } from './coachwork'
 import { bodyColor, isExotic } from './collection'
@@ -103,6 +105,7 @@ function decal(label: string, taxi = false) {
   return plates.get(label)!
 }
 export function buildVehicle(scene: T.Object3D, car: Car, index: number) {
+  if (car.kind === 'marauder') return utility(scene, car, index)
   if (isExotic(car.kind) || car.kind === 'car') return sport(scene, car, index, car.kind)
   return utility(scene, car, index)
 }
@@ -110,6 +113,7 @@ export function buildVehicle(scene: T.Object3D, car: Car, index: number) {
 // buffers. Each car still has its own paint, lamp state, wheels and dents.
 const utilityCache = new Map<string, ReturnType<typeof buildUtility>>()
 function buildUtility(car: Car) {
+  if (car.kind === 'marauder') return hauler(glass, decal('MARAUDER'))
   const body = new T.Group()
   const s = new Shapes(),
     light = new Shapes(),
@@ -428,10 +432,11 @@ function utility(scene: T.Object3D, car: Car, index: number) {
   scene.add(root, shadow)
   root.add(body)
   const wheels: T.Mesh[] = []
+  const heavy = kind === 'marauder'
   for (const side of [-1, 1])
-    for (const end of [-1, 1]) {
-      const wheel = new T.Mesh(tire, metal)
-      wheel.position.set(side * (w - 0.119), 0.36, end * l * 0.607)
+    for (const z of heavy ? axles : [-l * 0.607, l * 0.607]) {
+      const wheel = new T.Mesh(heavy ? haulerTire : tire, metal)
+      wheel.position.set(side * (w - (heavy ? 0.155 : 0.119)), heavy ? 0.471 : 0.36, z)
       wheel.castShadow = true
       root.add(wheel)
       wheels.push(wheel)
@@ -445,18 +450,20 @@ function utility(scene: T.Object3D, car: Car, index: number) {
   const reverseLamps = new T.Mesh(model.reverse, neon)
   body.add(protection, painted, new T.Mesh(model.brake, lamps), reverseLamps)
   const flares = [-1, 1].map((side) => glow(body, [side * 0.68, 0.646, l + 0.106], 0xff2919, 1.56, 0.5, 0.88))
+  const sentry = mountSentry(body, car)
   const damage = dentedBody(body)
   return (c?: Car, gore = true) => {
     root.visible = shadow.visible = !!c
     if (!c) return
     damage(c)
+    sentry(c)
     protection.visible = !!c.tune.armor
     lacquer.color.setHex(bodyColor(kind, c.tune.paint, c.paintSeed ?? index))
     lacquer.userData.stain.value = gore && c.occupied ? Math.min(1, c.blood * 2) : 0
     if (beacons) beacons.visible = c.occupied
     poseVehicle(root, shadow, body, c)
-    for (const [i, wheel] of wheels.entries()) {
-      wheel.rotation.set(c.spin, i % 2 ? 0 : -c.steer * 0.48, 0, 'YXZ')
+    for (const wheel of wheels) {
+      wheel.rotation.set(c.spin * (heavy ? 0.775 : 1), wheel.position.z > 0 ? 0 : -c.steer * 0.48, 0, 'YXZ')
     }
     lamps.color.setScalar(c.braking ? 2.6 : c.occupied || c.speed > 0 ? 1.15 : 0.28)
     reverseLamps.visible = c.occupied && c.gear < 0
@@ -471,8 +478,6 @@ export function motorpool(scene: T.Scene, initial: Car[]) {
   // Town and county runs have different fleets. Only build vehicles that
   // enter view, keeping a stable paint job when they cross the pass.
   const render = new Map<string, ReturnType<typeof buildVehicle>>()
-  const beams = new T.SpotLight(0xffedbf, 0, 26, 0.57, 0.65, 1.24)
-  scene.add(beams, beams.target)
   const brake = new T.PointLight(0xff210e, 0, 4, 1.6)
   scene.add(brake)
   const exhaust = new T.Group(),
@@ -503,7 +508,7 @@ export function motorpool(scene: T.Scene, initial: Car[]) {
   flame.mesh(exhaust, plasma, false, false)
   return (eye: Pt, cars = initial, gore = true) => {
     exhaust.visible = underglow.visible = false
-    beams.intensity = brake.intensity = 0
+    brake.intensity = 0
     for (const hide of render.values()) hide()
     for (const [i, c] of cars.entries()) {
       if (!c.occupied && dist(c, eye) > 95) continue
@@ -519,12 +524,7 @@ export function motorpool(scene: T.Scene, initial: Car[]) {
         underglow.material.color.setHex(c.boosting ? 0xff25a5 : 0x18e6ff)
         underglow.material.opacity = 0.83 / (1 + c.air)
       }
-      const a = c.point(0, -c.l - 0.13),
-        b = c.point(0, -c.l - 10),
-        tail = c.point(0, c.l + 0.32)
-      beams.position.set(a.x, c.air + 0.82, a.z)
-      beams.target.position.set(b.x, 0.08, b.z)
-      beams.intensity = 151
+      const tail = c.point(0, c.l + 0.32)
       if (c.boosting) {
         const jet = c.point(0, c.l + 0.086)
         exhaust.visible = true

@@ -120,6 +120,10 @@ export type GunID =
   | 'volta'
   | 'coyote'
   | 'breach'
+  | 'swift'
+  | 'halo'
+  | 'glacier'
+  | 'lance'
 export interface Gun {
   id: GunID
   name: string
@@ -679,6 +683,76 @@ export const GUNS: Gun[] = [
     reach: 70,
     tags: ['Piercing', 'Chain lightning'],
   },
+  {
+    id: 'swift',
+    name: 'Swift',
+    type: 'Burst pistol',
+    description: 'A quick pair of shots with each tap. The second round hits harder.',
+    color: '#ffc44b',
+    damage: 36,
+    interval: 0.275,
+    capacity: 20,
+    stock: 120,
+    reload: 1.12,
+    spread: 0.016,
+    recoil: 0.23,
+    zoom: 1.32,
+    reach: 48,
+    tags: ['Double tap', 'Sidearm'],
+  },
+  {
+    id: 'glacier',
+    name: 'Glacier',
+    type: 'Cryo repeater',
+    description: 'Three icy bolts in a flat fan. Aim to tighten the spread and freeze a single target.',
+    color: '#68dcff',
+    damage: 44,
+    pellets: 3,
+    interval: 0.46,
+    capacity: 12,
+    stock: 72,
+    reload: 1.55,
+    spread: 0.088,
+    recoil: 0.47,
+    zoom: 1.68,
+    reach: 57,
+    tags: ['Horizontal fan', 'Slow'],
+  },
+  {
+    id: 'halo',
+    name: 'Halo',
+    type: 'Shield SMG',
+    description: 'A compact automatic that rebuilds four points of armour for every kill.',
+    color: '#67ffac',
+    damage: 26,
+    interval: 0.081,
+    capacity: 45,
+    stock: 225,
+    reload: 1.64,
+    spread: 0.028,
+    recoil: 0.18,
+    zoom: 1.37,
+    reach: 44,
+    tags: ['Armour on kill', 'Automatic'],
+  },
+  {
+    id: 'lance',
+    name: 'Sunlance',
+    type: 'Rail rifle',
+    description:
+      'Line up a crowd. The beam pierces targets, gaining 50% base damage per enemy up to double damage.',
+    color: '#ff7994',
+    damage: 149,
+    interval: 0.74,
+    capacity: 6,
+    stock: 42,
+    reload: 1.99,
+    spread: 0.001,
+    recoil: 0.85,
+    zoom: 2.45,
+    reach: 116,
+    tags: ['Piercing', 'Rising damage'],
+  },
 ]
 export const STARTER = GUNS.findIndex((g) => g.id === 'service')
 export const PERKS = [
@@ -693,9 +767,12 @@ export const PERKS = [
   { id: 'pulse', name: 'Aftershock', effect: 'Dashes damage nearby zombies', icon: 'pulse' },
 ] as const
 export type Perk = (typeof PERKS)[number]['id']
+export const lightModes = ['Automatic', 'On / high beams', 'Off']
 export interface Options {
+  lights: number
   volume: number
   music: number
+  footsteps: number
   sensitivity: number
   fov: number
   invert: boolean
@@ -708,8 +785,10 @@ export interface Options {
   assist: boolean
 }
 export const DEFAULTS: Options = {
+  lights: 0,
   volume: 0.62,
   music: 0.32,
+  footsteps: 0.82,
   sensitivity: 1,
   fov: 74,
   invert: false,

@@ -21,10 +21,10 @@ export async function shortcuts(page) {
           .map((icon) => icon.src),
       ).size
     }),
-    31,
+    35,
   )
   assert.equal(await page.evaluate(() => window.inspectGame().view?.arms.models.size ?? 0), 0)
-  await page.waitForFunction(() => window.inspectGame().sound.shots?.length === 31)
+  await page.waitForFunction(() => window.inspectGame().sound.shots?.length === 35)
   await page.evaluate(() => {
     const { sound } = window.inspectGame()
     window.previewSlots = []
@@ -103,7 +103,7 @@ export async function shortcuts(page) {
   await press('m')
   await page.waitForFunction(() => !window.inspectGame().prefs.muted && window.peak() > 0.0001)
   console.log('Verified sound, mute and unmute')
-  // Buying and previewing 31 guns takes more than one 15-second break.
+  // Buying and previewing 35 guns takes more than one 15-second break.
   // Keep this control test in combat with one delayed spawn, then clear it below.
   await page.evaluate(() => {
     const { game: g } = window.inspectGame()
@@ -152,7 +152,7 @@ export async function shortcuts(page) {
     assert.equal(s.slot, index)
     assert.ok(s.ammo < s.cap)
   }
-  assert.equal(weapons.size, 31)
+  assert.equal(weapons.size, 35)
   console.log('Bought and fired the full catalog via keyboard and wheel', Array.from(weapons).join(', '))
   await press('q')
   assert.equal((await state()).slot, count - 2)

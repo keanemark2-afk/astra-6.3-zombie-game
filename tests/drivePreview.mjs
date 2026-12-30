@@ -94,14 +94,16 @@ export async function drivePreview(page, race = false, world = false, club = fal
         const poll = controls.poll.bind(controls)
         controls.poll = (game, dt) => {
           const input = poll(game, dt)
+          if (game.vehicle && !game.strip && (!intro || game.world?.job))
+            input.strafe = window.roadInput(game.vehicle, window.previewTools)
           if (game.race) {
             // Follow the visible reward line with normal steering inputs.
             const r = game.race,
               car = game.vehicle
-            const next = r.markers.find((m) => !m.passed && m.kind !== 'wall' && car.x - m.x < 37)
-            const enemy = game.enemies.find((z) => z.hp && car.x - z.x > 0 && car.x - z.x < 37)
-            const lane = enemy ? Math.round((6 + car.z - r.offset - enemy.z) / 4) : next?.index
-            input.strafe = lane === undefined ? 0 : Math.sign(lane - r.target)
+            const next = r.markers.find((m) => !m.passed && m.kind !== 'wall')
+            const enemy = game.enemies.find((z) => z.hp && z.x < car.x && (!next || z.x > next.x))
+            const offset = enemy ? enemy.z - window.previewTools.lane(enemy.x) : next ? 6 - next.index * 4 : 0
+            input.strafe = window.roadInput(car, window.previewTools, offset)
             input.boost = (time > 1.6 && time < 3.9) || time > 15
             return input
           }

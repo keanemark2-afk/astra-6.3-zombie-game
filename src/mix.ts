@@ -33,7 +33,6 @@ const effects: Record<Sfx, [Cue, number, number, number?]> = {
   rung: ['clink', 0.23, 0.8],
   jump: ['swing', 0.29, 1.13],
   land: ['boot', 0.61, 0.78],
-  foot: ['step', 0.27, 1, 0.11],
   combo: ['pickup', 0.23, 1.54, 0.27],
   pickup: ['pickup', 0.36, 1.25, 0.2],
   search: ['clink', 0.48, 1.02],
@@ -58,17 +57,26 @@ const effects: Record<Sfx, [Cue, number, number, number?]> = {
   victory: ['bonus', 0.55, 1],
   clear: ['bonus', 0.39, 1.28],
 }
-function loop(ctx: AudioContext, buffer: AudioBuffer, output: GainNode, spatial = false) {
+export function loop(
+  ctx: AudioContext,
+  buffer: AudioBuffer,
+  output: GainNode,
+  spatial = false,
+  start = 0,
+  end = 0,
+) {
   const source = ctx.createBufferSource(),
     level = ctx.createGain()
   source.buffer = buffer
   source.loop = true
+  source.loopStart = start
+  source.loopEnd = end
   level.gain.value = 0
   const stereo = spatial ? ctx.createStereoPanner() : undefined
   source.connect(level)
   if (stereo) level.connect(stereo).connect(output)
   else level.connect(output)
-  source.start()
+  source.start(0, start)
   return {
     mix(volume: number, rate: number, lag = 0.05, pan = 0) {
       stereo?.pan.setTargetAtTime(pan, ctx.currentTime, lag)
@@ -87,8 +95,8 @@ export class Mix {
   private loops?: ReturnType<typeof loop>[]
   private loaded = false
   private ambient?: ReturnType<typeof loop>[]
+  private siren?: { voice: OscillatorNode; volume: GainNode; pan: StereoPannerNode }
   private previousLoad = 0
-  private foot = false
   private lastRelease = -1
   constructor(
     private ctx: AudioContext,
@@ -134,6 +142,9 @@ export class Mix {
       voice.stop(t + tail)
     }
   }
+  ping(level: number, pan: number) {
+    for (const t of [0, 0.096]) this.one('warning', 0.28 * level, 1.74, pan, undefined, t, 0.081)
+  }
   impact(hit: Crash, g: Game) {
     if (!this.loaded) return
     const dx = hit.p.x - g.player.x,
@@ -175,14 +186,8 @@ export class Mix {
     if ((this.next.get(name) ?? 0) > now) return true
     const [key, gain, rate, gap = 0] = effects[name]
     this.next.set(name, now + gap)
-    if (name === 'foot') this.foot = !this.foot
     const pitch = rate * (gap && name !== 'horn' ? 0.93 + Math.random() * 0.14 : 1)
-    this.one(
-      name === 'foot' && this.foot ? 'boot' : key,
-      gain * k,
-      pitch,
-      name === 'foot' ? (this.foot ? 0.12 : -0.12) : pan,
-    )
+    this.one(key, gain * k, pitch, pan)
     return true
   }
   gun(g: Gun, rate: number, room?: GainNode) {
@@ -200,7 +205,48 @@ export class Mix {
   }
   // Two passing engines cover the closest drivers on either side. Smooth
   // pitch and stereo position as cars cross the listener or reverse direction.
+  private police(g?: Game) {
+    let closest: Car | undefined,
+      distance = 118
+    if (g?.world?.police.level)
+      for (const { car, officer } of g.world.police.units) {
+        const r = Math.hypot(car.x - g.player.x, car.z - g.player.z)
+        if (!officer && r < distance) {
+          closest = car
+          distance = r
+        }
+      }
+    const now = this.ctx.currentTime
+    if (!g || !closest) {
+      if (this.siren) {
+        this.siren.volume.gain.setTargetAtTime(0, now, 0.05)
+        this.siren.voice.stop(now + 0.25)
+        this.siren = undefined
+      }
+      return
+    }
+    if (!this.siren) {
+      const voice = this.ctx.createOscillator(),
+        volume = this.ctx.createGain(),
+        pan = this.ctx.createStereoPanner()
+      voice.type = 'triangle'
+      volume.gain.value = 0
+      voice.connect(volume).connect(pan).connect(this.bus)
+      voice.start()
+      this.siren = { voice, volume, pan }
+    }
+    const { voice, volume, pan } = this.siren
+    const x = (closest.x - g.player.x) / Math.max(1, distance),
+      z = (closest.z - g.player.z) / Math.max(1, distance)
+    const radial = (v: Car) => v.speed * (x * Math.sin(v.yaw) + z * Math.cos(v.yaw))
+    const closing = radial(closest) - (g.vehicle ? radial(g.vehicle) : 0)
+    const sweep = 960 - 370 * Math.cos(g.time * 3.6)
+    voice.frequency.setTargetAtTime(sweep * clamp(1 + closing / 343, 0.81, 1.23), now, 0.032)
+    pan.pan.setTargetAtTime(clamp(x * Math.cos(g.cameraYaw) - z * Math.sin(g.cameraYaw), -0.9, 0.9), now, 0.055)
+    volume.gain.setTargetAtTime(0.116 * (1 - distance / 118) ** 1.6, now, 0.068)
+  }
   traffic(g?: Game) {
+    this.police(g)
     if (!this.loaded) return
     if (!g?.world) {
       this.ambient?.forEach((v) => v.stop())

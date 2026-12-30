@@ -28,14 +28,14 @@ function sign(title: string, color: string) {
   })
 }
 export function circuit(scene: T.Scene, cinema: boolean) {
-  const s = new Shapes(),
-    t = new Shapes()
+  const s = Shapes.scenery(),
+    t = Shapes.scenery()
   const club = new T.Group(),
     sport = new T.Group()
   scene.add(club, sport)
   club.visible = false
-  const pit = new Shapes(),
-    glints = new Shapes(),
+  const pit = Shapes.scenery(),
+    glints = Shapes.scenery(),
     garage = sign('GARAGE  /  CAR SHOP', '#8affde')
   // The shop is a drive-through. Keep all equipment behind the lane lines.
   for (const k of [-1, 1]) {
@@ -46,8 +46,9 @@ export function circuit(scene: T.Scene, cinema: boolean) {
       glints.box(x, 3.94, z, 4.41, 0.127, 0.144, cyan)
       glints.box(x, 4.966, 10 + k * 1.93, 3.85, 0.09, 0.16, white)
       for (const side of [-1, 1]) glints.box(x + side * 2.16, 2.01, z, 0.097, 3.97, 0.148, cyan)
-      for (let i = -4; i <= 4; i++)
-        glints.box(x + i * 0.46, 0.46, z, 0.218, 0.55, 0.096, i % 2 ? 0xffac21 : ink, 0, 0, 0.42)
+      if (j)
+        for (let i = -4; i <= 4; i++)
+          glints.box(x + i * 0.46, 0.46, z, 0.218, 0.55, 0.096, i % 2 ? 0xffac21 : ink, 0, 0, 0.42)
     }
     for (const x of [-72.78, -59.22]) {
       pit.box(x, 2.41, z, 0.54, 4.82, 0.45, ink)
@@ -78,11 +79,25 @@ export function circuit(scene: T.Scene, cinema: boolean) {
   // A flyover links the two pit buildings above the westbound shortcut.
   for (const side of [-1, 1]) {
     const z = 10 + 5 * side
-    s.box(-66, 2.55, z, 15, 5.1, 3.2, cinema ? 0x364370 : 0xbe6045)
+    s.box(-66, 4, z, 15, 2, 3.2, cinema ? 0x364370 : 0xbe6045)
+    s.box(-66, 0.01, z, 15, 0.04, 3.2, 0x344560)
+    for (const k of [-1, 1]) {
+      s.box(-66 + k * 7.4, 1.5, z, 0.2, 3, 3.2, ink)
+      s.box(-66 + k * 6.72, 0.57, z, 1.18, 1.14, 2.68, red)
+      for (let j = 0; j < 5; j++) s.box(-66 + k * 6.13, 0.22 + j * 0.19, z, 0.045, 0.056, 2.53, ink)
+      for (const j of [-1, 1])
+        s.rod([-66 + k * 6.72, 1.14, z + j * 0.56], [-66 + k * 6.72, 1.63, z + j * 0.56], 0.46, ink, 0.46, 14)
+      t.box(-66 + k * 3, 2.95, z, 3.81, 0.08, 0.25, white)
+    }
     for (const end of [-1, 1]) {
       const face = z + end * 1.61
-      s.box(-66, 0.5, face, 15, 1, 0.09, ink)
+      for (const k of [-1, 1]) {
+        s.box(-66 + k * 4.325, 1.5, z + end * 1.5, 6.35, 3, 0.2, ink)
+        t.box(-66 + k * 1.15, 1.5, face, 0.064, 3, 0.22, cyan)
+      }
+      t.box(-66, 2.96, face, 2.33, 0.067, 0.22, white)
       for (let j = 0; j < 3; j++) {
+        if (j === 1) continue
         const x = -71 + j * 5
         s.box(x, 1.96, face, 4.71, 3.92, 0.136, ink)
         s.box(x, 1.91, face + end * 0.08, 4.34, 3.73, 0.062, 0x47576a)
@@ -116,8 +131,8 @@ export function circuit(scene: T.Scene, cinema: boolean) {
     g.position.set(x, 0, z)
     g.rotation.y = across ? Math.PI / 2 : 0
     scene.add(g)
-    const frame = new Shapes(),
-      strip = new Shapes()
+    const frame = Shapes.scenery(),
+      strip = Shapes.scenery()
     const banner = sign('GATE  0' + (i + 1), '#fff5dd')
     for (const k of [-1, 1]) {
       frame.box(k * 6.5, 2.4, 0, 0.56, 4.8, 0.56, ink)

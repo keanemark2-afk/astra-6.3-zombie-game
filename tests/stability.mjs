@@ -18,6 +18,8 @@ export async function stability(page) {
           sensitivity: -123,
           music: -3,
           quality: 7,
+          lights: -3,
+          footsteps: 2000,
           gun: 29,
           location: -1,
           difficulty: -42,
@@ -30,9 +32,9 @@ export async function stability(page) {
   assert.deepEqual(
     await page.evaluate(() => {
       const { prefs: p, best } = window.inspectGame()
-      return [p.fov, p.sensitivity, p.music, p.quality, p.location, p.difficulty, best]
+      return [p.fov, p.sensitivity, p.music, p.quality, p.location, p.difficulty, best, p.lights, p.footsteps]
     }),
-    [96, 0.15, 0, 1, 0, 1, 0],
+    [96, 0.15, 0, 1, 0, 1, 0, 0, 1],
   )
   await act('settings')
   await act('defaults')
@@ -61,22 +63,23 @@ export async function stability(page) {
       const { view, prefs } = window.inspectGame()
       const stages = [...view.stages.values()]
       const shared = new Set(stages.map((s) => s.environment.sun.shadow.map))
-      const atlas = stages.map((s) => s.environment.ground.surface.material.map.image.width)
+      const atlas = stages.map((s) => s.environment.ground.surface.material.map?.image.width ?? 0)
       return [shared.size, view.env.sun.shadow.map.width, ...atlas, prefs.quality]
     })
-  assert.deepEqual(await targets(), [1, 1536, 2240, 2240, 1])
+  assert.deepEqual(await targets(), [1, 1536, 0, 2240, 1])
   console.log('Stable GPU resource counts on repeated map changes', JSON.stringify(frames))
   await page.mouse.wheel(0, 135)
   await page.waitForFunction(() => window.inspectGame().game.slot === 12)
   await page.keyboard.press('p')
   for (const q of [0, 2, 1]) {
+    console.log('Switching graphics quality to', q)
     await act('settings')
     await page.locator('[data-pref=quality]').selectOption(String(q))
     await act('back')
     await act('resume')
     await page.waitForFunction((q) => window.inspectGame().view.renderer.shadowMap.enabled === q > 0, q)
     const width = [1344, 2240, 3584][q]
-    assert.deepEqual(await targets(), [1, [1, 1536, 2048][q], width, width, q])
+    assert.deepEqual(await targets(), [1, [1, 1536, 2048][q], 0, width, q])
     await page.keyboard.press('p')
     await mode('pause')
     const time = await page.evaluate(() => window.inspectGame().game.time)
@@ -110,7 +113,7 @@ export async function stability(page) {
     await page.screenshot({ path: '.test/restored.jpg', quality: 95 })
     const memory = await page.evaluate(() => ({ ...window.inspectGame().view.renderer.info.memory }))
     assert.ok(memory.geometries > 8 && memory.textures > 5)
-    assert.deepEqual(await targets(), [1, 1, 1344, 1344, 1])
+    assert.deepEqual(await targets(), [1, 1, 0, 1344, 1])
     assert.equal(await page.evaluate(() => window.inspectGame().view.renderer.shadowMap.enabled), false)
     console.log('Recovered WebGL context and resumed', JSON.stringify(memory))
   }

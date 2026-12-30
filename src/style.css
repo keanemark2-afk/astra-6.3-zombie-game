@@ -82,6 +82,14 @@ body {
   border-left: 3px solid;
   pointer-events: none;
 }
+#graphics-notice button {
+  display: inline-flex;
+  pointer-events: auto;
+  padding: 0.56rem 0.75rem;
+  margin-left: 0.35rem;
+  background: var(--teal);
+  color: var(--night);
+}
 button,
 input,
 select {
@@ -1787,7 +1795,7 @@ header .wave-clock {
 #touch.driving .camera::after {
   content: 'CAM';
 }
-#touch[data-action-set='touring']:not(.sprint-race) .reload {
+#touch:is([data-action-set='touring'], .rally):not(.sprint-race) .reload {
   display: grid;
   right: 29%;
   bottom: 7%;
@@ -1795,14 +1803,14 @@ header .wave-clock {
     900 13px 'Barlow Condensed',
     sans-serif;
 }
-#touch[data-action-set='touring'] .reload .ico {
+#touch:is([data-action-set='touring'], .rally) .reload .ico {
   display: none;
 }
-#touch[data-action-set='touring'] .reload::after {
+#touch:is([data-action-set='touring'], .rally) .reload::after {
   content: 'U-TURN';
 }
 @media (orientation: portrait) {
-  #touch[data-action-set='touring']:not(.sprint-race) .reload {
+  #touch:is([data-action-set='touring'], .rally):not(.sprint-race) .reload {
     right: 50%;
     bottom: 9%;
   }
@@ -1942,5 +1950,30 @@ header .wave-clock {
 @media (max-width: 640px) {
   .atlas > div:first-child small {
     display: none;
+  }
+}
+
+/* The horn control throws a sound decoy while on foot. */
+#touch.lure .horn {
+  display: grid;
+  right: calc(9% + clamp(54px, 15vmin, 91px));
+  bottom: 37%;
+  color: var(--amber);
+  border-color: #ffc369c9;
+  background: #2e190c99;
+  font:
+    900 14px 'Barlow Condensed',
+    sans-serif;
+}
+#touch.lure .horn .ico {
+  display: none;
+}
+#touch.lure .horn::after {
+  content: attr(data-hint);
+}
+@media (orientation: portrait) {
+  #touch.lure .horn {
+    right: 37%;
+    bottom: 30%;
   }
 }

@@ -36,9 +36,9 @@ export async function exercise(page) {
   await page.waitForTimeout(220)
   await snap('inventory')
   const icons = await page.locator('.weapon img').evaluateAll((imgs) => new Set(imgs.map((i) => i.src)).size)
-  assert.equal(icons, 31, 'must show distinct weapon thumbnails')
+  assert.equal(icons, 35, 'must show distinct weapon thumbnails')
   if (process.argv.includes('--catalog')) return
-  assert.equal(await page.locator('.weapon').count(), 31)
+  assert.equal(await page.locator('.weapon').count(), 35)
   assert.equal(await page.locator('h2').textContent(), 'Catalog')
   for (const name of ['Pump Shotgun', 'Desert Eagle', 'Magnum', 'Whiteout'])
     assert.equal(await page.getByRole('button', { name, exact: true }).count(), 1)

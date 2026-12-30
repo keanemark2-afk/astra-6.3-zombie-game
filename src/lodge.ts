@@ -44,7 +44,7 @@ function desertPrint(night = false) {
 }
 
 function doorPanel(color: number) {
-  const s = new Shapes()
+  const s = Shapes.scenery()
   // Hardware stays shallow enough to slide inside the 21 cm wall.
   s.box(0, 1.45, 0, 2.08, 2.9, 0.104, color)
   for (const face of [-1, 1]) {
@@ -78,8 +78,8 @@ function doorPanel(color: number) {
 }
 
 function crossingPads(scene: T.Scene) {
-  const trim = new Shapes(),
-    paint = new Shapes()
+  const trim = Shapes.scenery(),
+    paint = Shapes.scenery()
   for (const [i, p] of jumpPads.entries()) {
     const dir = i ? -1 : 1
     trim.box(p.x, roof + 0.01, p.z, 2.31, 0.019, 2.85, ink)
@@ -126,8 +126,8 @@ export function buildLodges(scene: T.Scene, random: () => number) {
   crossingPads(scene)
   for (const { w, blocks, rooms } of lodges) {
     const group = new T.Group(),
-      s = new Shapes(),
-      lights = new Shapes()
+      s = Shapes.scenery(),
+      lights = Shapes.scenery()
     group.position.set(w.east ? 23 : 0, 0, w.east ? 0 : -19)
     group.rotation.y = w.east ? -Math.PI / 2 : 0
     scene.add(group)

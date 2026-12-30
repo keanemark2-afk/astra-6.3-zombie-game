@@ -1,7 +1,12 @@
+import { within } from './residences'
+import { mounts } from './collection'
+import { deathHud } from './deathHud'
+import { stripHud } from './stripHud'
 import { bay, inBay } from './career'
-import { halfRoute, bypass, crossStreets, tunnel, prize } from './county'
+import { halfRoute, bypass, crossStreets, prize, skidPad } from './county'
 import { killsToCharge } from './melee'
 import { chargeLimit, feverDuration } from './overdrive'
+import { countySection, regions } from './routes'
 import { lane, districtAt, mileage } from './highway'
 import { gates, gateReward } from './driving'
 import { STORE } from './shop'
@@ -11,6 +16,7 @@ import { deckAt, towerAt, levelNames, top } from './heights'
 import { motelArea, storey } from './motel'
 import { insideVenue, venueName, VAULT, WEST } from './west'
 import * as T from 'three'
+import { gateGoal, ladder, rallyGoal, rallyLength, rallyMeters, signalRadius } from './challenges'
 import { bossWave, GUNS, isBoss, INFECTION, SHIFT_LENGTH } from './content'
 import { Game, type GameEvent, head } from './game'
 import { clamp, dist, TAU, rng, type Vec } from './math'
@@ -173,7 +179,7 @@ export class Hud {
     c.shadowColor = '#03121a'
     c.shadowBlur = 2
     const space = 5 + p.kick * 7 + Math.min(19, g.gun.spread * 105) * (1 - p.aim * 0.8) + p.move * 3
-    if (!g.vehicle && !g.melee && !g.reloadLeft && !(g.gun.id === 'needle' && p.aim > 0.82)) {
+    if (!g.vehicle && !g.melee && !g.fighting && !g.reloadLeft && !(g.gun.id === 'needle' && p.aim > 0.82)) {
       for (let j = 0; j < 4; j++) {
         c.rotate(Math.PI * 0.5)
         this.line(space - 1, 0, space + 8, 0, 'rgba(4,12,15,.75)', 3.66)
@@ -260,13 +266,6 @@ export class Hud {
     c.closePath()
     c.fillStyle = 'rgba(117,248,225,.14)'
     c.fill()
-    c.fillStyle = cream
-    c.beginPath()
-    c.moveTo(0, -6)
-    c.lineTo(-4, 5)
-    c.lineTo(0, 3)
-    c.lineTo(4, 5)
-    c.fill()
     c.rotate(g.cameraYaw)
     c.save()
     c.beginPath()
@@ -279,8 +278,24 @@ export class Hud {
       if (g.world) {
         for (const d of crossStreets) this.rect(WEST.edge - d - 6, -77, 12, 174, '#496676')
         for (const k of [-1, 1]) this.rect(WEST.edge - 1440, 10 + k * bypass - 6, 1344, 12, '#496676')
-        for (const box of g.world.here.plan.boxes)
-          this.rect(box.x - box.w / 2, box.z - box.d / 2, box.w, box.d, '#7c99a4')
+        this.rect(skidPad.x - skidPad.w / 2, skidPad.z - skidPad.d / 2, skidPad.w, skidPad.d, '#456070')
+        for (const box of g.world.here.plan.boxes) {
+          if (Math.abs(p.x - box.x) > 23 + box.w / 2 || Math.abs(p.z - box.z) > 23 + box.d / 2) continue
+          if (box.residence) {
+            const l = box.residence
+            this.rect(l.x - l.w / 2, l.z - l.d / 2, l.w, l.d, '#253e4d')
+            for (const b of l.room.pieces)
+              if (b.bottom === 0)
+                this.rect(
+                  l.x + b.x * l.side - b.w / 2,
+                  l.z + b.z * l.side - b.d / 2,
+                  b.w,
+                  b.d,
+                  b.kind === 'wall' ? '#ced6ba' : '#81534c',
+                )
+          } else if (box.plant) this.rect(box.x - 0.67, box.z - 0.67, 1.34, 1.34, '#72bc98')
+          else this.rect(box.x - box.w / 2, box.z - box.d / 2, box.w, box.d, '#7c99a4')
+        }
       }
       for (let x = p.x - 26; x <= Math.min(p.x + 25, WEST.edge); x++) c.lineTo(x, lane(x))
       c.lineWidth = 17.8
@@ -328,6 +343,15 @@ export class Hud {
       this.rect(-0.78, -1.3, 1.56, 0.85, '#162138')
       c.restore()
     }
+    if (world && p.y === 0)
+      for (const a of world.here.neighbours.active) {
+        if (dist(a, p) > 20) continue
+        const scout = a.weapon && !a.helped
+        c.beginPath()
+        c.arc(a.x, a.z, scout ? 1.18 : 0.6, 0, TAU)
+        c.fillStyle = a.surrender ? red : scout ? gold : mint
+        c.fill()
+      }
     c.restore()
     for (const box of g.caches) {
       if (box.openedAt !== undefined || Math.abs(box.y - p.y) > 1.5 || dist(box, p) > 19.5) continue
@@ -350,7 +374,16 @@ export class Hud {
     }
     const dx = -p.x,
       dz = STORE.front + 1 - p.z
-    if (!g.atShop) {
+    if (g.challenge?.signal) {
+      const site = g.challenge.signal
+      const k = Math.min(2.52, 47 / (dist(p, site) || 1))
+      c.save()
+      c.translate((site.x - p.x) * k, (site.z - p.z) * k)
+      c.rotate(Math.PI / 4)
+      this.rect(-7, -7, 14, 14, '#041926')
+      this.rect(-5, -5, 10, 10, teal)
+      c.restore()
+    } else if (!g.atShop && !g.challenge?.locked) {
       const scale = Math.min(2.52, 48 / Math.hypot(dx, dz))
       c.save()
       c.translate(dx * scale, dz * scale)
@@ -358,6 +391,14 @@ export class Hud {
       this.rect(-6, -6, 12, 12, gold)
       this.text('$', 0, 0, 13, '#132028', 'center', 900)
       c.restore()
+    }
+    if (g.decoy) {
+      const { x, z } = g.decoy.center
+      c.beginPath()
+      c.arc((x - p.x) * 2.52, (z - p.z) * 2.52, 4 + g.decoy.ping * 5, 0, Math.PI * 2)
+      c.strokeStyle = gold
+      c.lineWidth = 2
+      c.stroke()
     }
     for (const d of g.drops) {
       const x = d.x - p.x,
@@ -408,9 +449,74 @@ export class Hud {
       )
       c.fill()
     }
+    if (world?.police.active) {
+      const blip = (q: { x: number; z: number }, color: string, r: number) => {
+        const s = Math.min(2.52, 48 / Math.max(1, dist(q, p)))
+        c.beginPath()
+        c.arc((q.x - p.x) * s, (q.z - p.z) * s, r, 0, TAU)
+        c.fillStyle = color
+        c.fill()
+        c.lineWidth = 1.3
+        c.strokeStyle = cream
+        c.stroke()
+      }
+      if (world.police.call?.region === world.index) blip(world.police.call.witness, gold, 3)
+      for (const u of world.police.units) {
+        blip(u.car, Math.floor(g.time * 4.5 + u.id) % 2 ? '#268aff' : '#ff2541', 4.6)
+        if (u.officer) blip(u.officer, '#55bfff', 3)
+      }
+    }
+    c.rotate(-g.cameraYaw)
+    c.fillStyle = cream
+    c.beginPath()
+    c.moveTo(0, -6)
+    c.lineTo(-4, 5)
+    c.lineTo(0, 3)
+    c.lineTo(4, 5)
+    c.closePath()
+    c.strokeStyle = '#0c2034'
+    c.lineWidth = 1.75
+    c.stroke()
+    c.fill()
     c.restore()
   }
-  private bars(g: Game, wx: number, hy: number, touch: boolean) {
+  private wanted(g: Game) {
+    const c = this.ctx,
+      police = g.world!.police
+    const { level, call, seen, arrest, lost, searchTime } = police
+    const color = !level ? gold : seen ? '#ff604f' : '#87caff'
+    const stripe = !level ? gold : Math.floor(g.time * 4.5) % 2 ? '#398bff' : '#ff344d'
+    this.rect(-220, -3, 220, 71, '#06121fed')
+    this.rect(-4, -3, 4, 71, stripe)
+    this.text(level ? 'WANTED' : 'WITNESS', -208, 14, 20, cream, 'left', 900, true)
+    for (let i = 0; i < 5; i++) {
+      c.beginPath()
+      for (let j = 0; j < 10; j++) {
+        const theta = (j * Math.PI) / 5,
+          r = j % 2 ? 4.7 : 10.5
+        c.lineTo(-118 + 24 * i + r * Math.sin(theta), 14 - r * Math.cos(theta))
+      }
+      c.closePath()
+      c.fillStyle = i < level ? gold : '#425163'
+      c.fill()
+    }
+    const phase = arrest ? 'ARREST IN PROGRESS' : call ? 'CALLING POLICE' : police.phase.toUpperCase()
+    const detail = arrest
+      ? ''
+      : call
+        ? call.crime
+        : seen
+          ? police.units.length + (police.units.length === 1 ? ' unit' : ' units')
+          : police.units.length
+            ? Math.ceil(searchTime - lost) + ' s'
+            : police.crimeName
+    this.text(phase, -208, 43, 17, color, 'left', 900)
+    this.text(detail?.toUpperCase() ?? '', -14, 43, 15, cream, 'right', 800)
+    const progress = arrest || (call ? 1 - call.delay / 2.4 : seen ? 1 : 1 - lost / searchTime)
+    this.rect(-208, 59, 194, 3, '#425163')
+    this.rect(-208, 59, 194 * clamp(progress, 0, 1), 3, color)
+  }
+  private bars(g: Game, wx: number, hy: number, touch: boolean, controller: boolean) {
     const p = g.player,
       c = this.ctx
     const padX = wx < 720 ? 16 : 34,
@@ -419,49 +525,70 @@ export class Hud {
     c.translate(padX, padY)
     c.transform(1, 0, -0.21, 1, 0, 0)
     for (let j = 0; j < 3; j++) this.rect(8 + j * 9, 1, 6, 31, red)
+    const mission = g.challenge
     this.text(
-      g.world
-        ? g.world.job?.kind === 'race'
-          ? 'RACING'
-          : g.world.job
-            ? 'ON JOB'
-            : 'FREE ROAM'
-        : 'WAVE ' + pad(g.wave),
+      mission
+        ? mission.spec.name.toUpperCase()
+        : g.world
+          ? g.world.job?.kind === 'race'
+            ? 'RACING'
+            : g.world.job
+              ? 'ON JOB'
+              : 'FREE ROAM'
+          : 'WAVE ' + pad(g.wave),
       43,
       15,
-      35,
+      mission ? (wx < 720 ? 24 : 31) : 35,
       cream,
       'left',
       900,
     )
-    if (!g.endless && !g.world) this.text('/ ' + pad(SHIFT_LENGTH), 165, 18, 22, grey, 'left', 700)
+    if (!mission && !g.endless && !g.world) this.text('/ ' + pad(SHIFT_LENGTH), 165, 18, 22, grey, 'left', 700)
     c.restore()
     c.save()
     c.translate(padX, padY + 44)
-    c.fillStyle = cream
-    c.fill(skull, 'evenodd')
-    this.text(
-      g.world?.job?.kind === 'race'
-        ? Math.max(g.world.job.elapsed, 0).toFixed(2) +
-            ' S   /   ' +
-            Math.ceil(Math.max(0, g.world.job.course.length - g.world.job.meters)) +
-            ' M LEFT'
-        : g.world
-          ? g.world.looted.size + ' / 6   SUPPLY STOPS'
-          : g.left + ' LEFT',
-      29,
-      10,
-      18,
-      cream,
-      'left',
-      800,
-    )
+    if (mission) {
+      const color = mission.seconds < 11 ? red : mission.spec.color
+      this.text(clock(Math.ceil(mission.seconds)), 0, 9, 28, color, 'left', 900, true)
+      this.text(
+        mission.id === 'boss' ? mission.stage + ' / 3 DOWN' : g.kills + ' KILLS',
+        83,
+        10,
+        17,
+        cream,
+        'left',
+        800,
+      )
+    } else {
+      c.fillStyle = cream
+      c.fill(skull, 'evenodd')
+      this.text(
+        g.world?.job?.kind === 'race'
+          ? Math.max(g.world.job.elapsed, 0).toFixed(2) +
+              ' S   /   ' +
+              Math.ceil(Math.max(0, g.world.job.course.length - g.world.job.meters)) +
+              ' M LEFT'
+          : g.world
+            ? g.world.looted.size + ' / 6   SUPPLY STOPS'
+            : g.left + ' LEFT',
+        29,
+        10,
+        18,
+        cream,
+        'left',
+        800,
+      )
+    }
     c.restore()
     c.save()
     c.translate(wx - padX, padY)
-    this.text(pad(g.score, 6), 0, 16, 39, cream, 'right', 900, true)
-    this.text('S C O R E', 0, 53, 15, grey, 'right', 800)
-    this.text(g.shop.credits + ' CR', 0, 82, 21, gold, 'right', 900)
+    const wanted = g.world?.police.active
+    if (wanted) this.wanted(g)
+    else {
+      this.text(pad(g.score, 6), 0, 16, 39, cream, 'right', 900, true)
+      this.text('S C O R E', 0, 53, 15, grey, 'right', 800)
+    }
+    if (!mission?.locked) this.text(g.shop.credits + ' CR', 0, 82, 21, gold, 'right', 900)
     const income = g.world?.income
     if (income && income.until > g.time) {
       const dy = !g.vehicle && (g.meleeCharge || g.melee) ? 150 : 112
@@ -476,7 +603,7 @@ export class Hud {
       for (let i = 0; i < killsToCharge; i++)
         this.rect(-86 + i * 18, 124, 15, 4, i < g.meleeCharge ? color : '#ffffff47')
     }
-    if (g.chain >= 2) {
+    if (g.chain >= 2 && !wanted) {
       this.text(
         g.chain + '  STREAK   ×' + Number(g.multiplier.toFixed(2)),
         -79,
@@ -509,6 +636,7 @@ export class Hud {
       this.rect(x - n / 2, y + 26, n, 8, '#201d25')
       this.rect(x - n / 2, y + 26, (n * boss.hp) / boss.max, 8, red)
     }
+    if (mission) this.mission(g, wx, hy, touch)
     const bottom = touch ? hy - 16 : hy - padY
     c.save()
     c.translate(padX, bottom)
@@ -532,6 +660,17 @@ export class Hud {
       c.fill(dash)
       if (wx >= 780) this.text(p.dashCD > 0 ? p.dashCD.toFixed(1) + 's' : 'DASH', 30, 10, 16, dc)
       this.rect(0, 25, (wx < 780 ? 27 : 71) * (1 - p.dashCD / g.dashTime), 2, teal)
+      if (g.canDecoy && !touch) {
+        const left = Math.ceil(g.decoyReady - g.time)
+        const label = g.decoy
+          ? g.decoy.land
+            ? 'LURE ' + g.decoy.time.toFixed(1) + 's'
+            : 'THROW'
+          : left > 0
+            ? 'DECOY ' + left + 's'
+            : (controller ? '↓' : 'H') + '  DECOY'
+        this.text(label, wx < 780 ? -29 : 0, -19, 16, g.decoy || left <= 0 ? gold : grey, 'left', 900)
+      }
     } else {
       const remaining = Math.max(0, g.pulseReady - g.time)
       this.text(
@@ -553,15 +692,64 @@ export class Hud {
       c.transform(1, 0, -0.13, 1, -13, 0)
       const boost = car.boosting ? '#83fbff' : teal
       this.text(car.model.name.toUpperCase(), 0, -98, 21, cream, 'right', 900)
+      if (car.armed) {
+        const gun = car.turret
+        const color = gun.hot ? red : gold
+        c.save()
+        // Keep gun status between the touch controls, clear of the brake and trigger.
+        if (touch && car.tune.mount) {
+          c.transform(1, 0, 0.13, 1, 13, 0)
+          c.translate((padX - wx / 2) / 0.78 + 105, 134)
+          c.scale(1.1, 1.1)
+        }
+        if (car.tune.fitted & (car.tune.fitted - 1)) {
+          if (!touch) this.text(controller ? 'LB   SWAP' : 'Q   SWAP', -144, -203, 14, teal, 'right', 900)
+          for (let i = 1; i <= 3; i++) {
+            if (!(car.tune.fitted & (1 << (i - 1)))) continue
+            const x = -129 + (i - 1) * 46,
+              selected = car.tune.mount === i
+            const y = touch ? -177 : -216
+            this.rect(x, y, 40, 23, selected ? teal : '#091421e0')
+            this.text(
+              i + ' ' + ['', 'RKT', 'FIRE', 'SG'][i],
+              x + 20,
+              y + 13,
+              12,
+              selected ? '#091421' : cream,
+              'center',
+              900,
+            )
+            this.rect(x, y + 24, 40 * (1 - car.barrels[i].heat), 3, car.barrels[i].hot ? red : gold)
+          }
+        }
+        this.text(
+          gun.hot
+            ? 'COOLING'
+            : car.tune.mount
+              ? (touch ? '' : controller ? 'RB   ' : 'F   ') + mounts[car.tune.mount - 1].name.toUpperCase()
+              : 'TURRET',
+          -142,
+          -140,
+          15,
+          color,
+          'right',
+          900,
+        )
+        this.rect(-134, -144, 134, 8, '#091421eb')
+        this.rect(-134, -144, 134 * (1 - gun.heat), 8, color)
+        c.restore()
+      }
       if (car.damage.wear > 0.006) {
         const n = car.damage.condition
-        this.text('BODY  ' + n + '%', 0, -150, 17, n < 45 ? red : gold, 'right')
-        if (g.world && !g.world.job && n < 60) this.text('GARAGE   /   FREE REPAIR', 0, -173, 16, teal, 'right')
+        this.text('BODY  ' + n + '%', 0, car.armed ? -164 : -150, 17, n < 45 ? red : gold, 'right')
+        if (g.world && !g.world.job && n < 60)
+          this.text('GARAGE   /   FREE REPAIR', 0, car.armed ? -186 : -173, 16, teal, 'right')
       }
       this.text('BOOST', -142, -120, 15, boost, 'right', 900)
       this.rect(-134, -124, 134, 8, '#09202beb')
       this.rect(-134, -124, 134 * car.boost, 8, boost)
-      this.text(pad(Math.round(Math.abs(car.speed) * 3.6), 3), -53, -52, 72, cream, 'right', 900)
+      const speedText = pad(Math.round(Math.abs(car.speed) * 3.6), 3)
+      this.text(speedText, -53, -52, 216 / Math.max(3, speedText.length), cream, 'right', 900)
       this.text('KM/H', 0, -38, 17, grey, 'right', 800)
       this.rect(-36, -78, 36, 23, car.braking ? red : teal)
       this.text(
@@ -575,6 +763,37 @@ export class Hud {
       )
       for (let j = 0; j < 22; j++)
         this.rect(-176 + j * 8, -13, 6, 11, j / 22 > rpm ? '#ffffff45' : j > 17 ? red : teal)
+      c.restore()
+      return
+    }
+    if (g.fighting || g.brawl.window) {
+      const b = g.brawl
+      this.text(
+        b.phase || b.window ? b.spec.name.toUpperCase() : 'FISTS',
+        0,
+        -79,
+        34,
+        cream,
+        'right',
+        900,
+        true,
+      )
+      this.text(
+        b.hits
+          ? b.hits + ' HIT   /   ' + b.chain.split('').join('  ')
+          : touch
+            ? 'PUNCH   /   KICK'
+            : controller
+              ? 'RT  PUNCH   /   LT  KICK'
+              : 'X  PUNCH    K  KICK',
+        0,
+        -43,
+        17,
+        teal,
+        'right',
+      )
+      this.rect(-169, -17, 169, 7, '#ffffff45')
+      this.rect(-169, -17, 169 * (b.window ? b.window / 1.04 : b.phase), 7, gold)
       c.restore()
       return
     }
@@ -625,6 +844,88 @@ export class Hud {
     }
     c.restore()
   }
+  private mission(g: Game, w: number, h: number, touch: boolean) {
+    const m = g.challenge!,
+      c = this.ctx
+    const portrait = w < h
+    // Keep the objective clear of the pause and inventory buttons even
+    // on tall touchscreens with a scaled HUD.
+    const y = touch ? h * (portrait ? 0.08 : 0.018) + 42 / this.scale + 25 : portrait ? 127 : 49
+    const color = m.spec.color
+    const x = w / 2
+    const span = Math.min(420, portrait ? w - 238 : w - 532)
+    if (m.id === 'boss' && !m.intermission) return
+    c.save()
+    c.translate(x, y)
+    const width = Math.max(232, span)
+    this.rect(-width / 2, -24, width, 49, '#06141fe0')
+    let progress = m.progress
+    let title = '',
+      sub = '',
+      bearing: number | undefined
+    if (m.id === 'arsenal') {
+      title =
+        'GUN ' +
+        pad(Math.min(m.stage + 1, ladder.length)) +
+        ' / ' +
+        ladder.length +
+        '    ' +
+        g.gun.name.toUpperCase()
+      sub =
+        Math.round(m.progress * 2) +
+        ' / 2 KILLS   ·   ' +
+        (ladder[m.stage + 1] !== undefined
+          ? 'NEXT   ' + GUNS[ladder[m.stage + 1]].name.toUpperCase()
+          : 'FINAL WEAPON')
+    } else if (m.signal) {
+      const site = m.signal,
+        d = Math.ceil(dist(g.player, site))
+      title = (m.stage >= 3 ? 'EVAC' : 'RADIO ' + (m.stage + 1) + ' / 3') + '    ' + site.name.toUpperCase()
+      if (!m.inside) bearing = g.cameraYaw + Math.atan2(site.z - g.player.z, site.x - g.player.x)
+      sub = m.inside
+        ? (m.stage >= 3 ? (m.arrival(g.time) < 1 ? 'INBOUND' : 'BOARDING') : 'BROADCASTING') +
+          '    ' +
+          (m.stage >= 3 && m.arrival(g.time) < 1
+            ? m.arrivalLeft(g.time)
+            : (1 - m.progress) * site.hold
+          ).toFixed(1) +
+          ' S'
+        : (g.vehicle && d <= signalRadius + 3 ? 'EXIT CAR    ' : '') + d + ' M    /    HOLD ON FOOT'
+    } else if (m.id === 'boss') {
+      title = 'BOSS ' + Math.min(m.stage + 1, 3) + ' / 3'
+      sub = 'INCOMING   ' + m.intermission.toFixed(1) + ' S'
+      progress = 1 - m.intermission / 2.65
+    } else {
+      title = g.kills + ' / ' + rallyGoal + ' KILLS     ' + m.gateCount + ' / ' + gateGoal + ' GATES'
+      const gate = m.gates.find((gate) => !gate.collected && gate.x < g.player.x)
+      const d = Math.ceil(rallyLength - rallyMeters(g.player))
+      sub =
+        (gate ? 'GATE   ' + Math.ceil(dist(gate, g.player)) + ' M    /    ' : '') +
+        'FINISH   ' +
+        Math.max(0, d) +
+        ' M'
+      if (gate) bearing = g.cameraYaw + Math.atan2(gate.z - g.player.z, gate.x - g.player.x)
+    }
+    const cx = bearing === undefined ? 0 : 14
+    this.text(title, cx, -10, width < 285 ? 17 : width < 330 ? 19 : 22, cream, 'center', 900, true)
+    this.text(sub, cx, 11, width < 330 ? 14 : 16, color, 'center', 800)
+    if (bearing !== undefined) {
+      c.save()
+      c.translate(-width / 2 + 21, 0)
+      c.rotate(bearing)
+      c.fillStyle = color
+      c.beginPath()
+      c.moveTo(13, 0)
+      c.lineTo(-9, -9)
+      c.lineTo(-5, 0)
+      c.lineTo(-9, 9)
+      c.fill()
+      c.restore()
+    }
+    this.rect(-width / 2, 24, width, 4, '#20333e')
+    this.rect(-width / 2, 24, width * progress, 4, color)
+    c.restore()
+  }
   private overdrive(g: Game, w: number, h: number, touch: boolean, padInput: boolean) {
     const r = g.race!,
       car = g.vehicle!,
@@ -673,8 +974,8 @@ export class Hud {
     this.rect(speedX - 102, speedY + 23, 102 * car.boost, 8, teal)
     if (!touch) {
       const hint = padInput
-        ? 'L   CHANGE LANE      A   BOOST      B   BRAKE      Y   CAM'
-        : 'A / D   CHANGE LANE      SHIFT   BOOST      SPACE   BRAKE      V   CAM'
+        ? 'L   STEER      A   BOOST      B   BRAKE      Y   CAM'
+        : 'A / D   STEER      SHIFT   BOOST      SPACE   BRAKE      V   CAM'
       this.text(hint, mid, h - 26, w < 800 ? 14 : 18, cream, 'center')
     }
     if (this.note.life > 0) {
@@ -684,10 +985,10 @@ export class Hud {
         ? 'DOUBLE POINTS   /   FREE BOOST'
         : g.time < 3.6
           ? touch
-            ? 'SWIPE THE STICK TO CHANGE LANES'
+            ? 'USE THE STICK TO STEER'
             : padInput
-              ? 'LEFT STICK TO CHANGE LANES'
-              : 'TAP A OR D TO CHANGE LANES'
+              ? 'LEFT STICK TO STEER'
+              : 'STEER WITH A AND D'
           : 'BOOST THROUGH RED BARRIERS'
       const row = touch || w < 810 ? h * 0.29 : bottom - 39
       this.rect(mid - 157, row - 17, 314, 34, '#071722dc')
@@ -949,6 +1250,12 @@ export class Hud {
     this.note.life -= dt
     c.clearRect(0, 0, w, h)
     c.save()
+    if (g.strip) {
+      if (g.strip.death) deathHud(c, g.strip, cam, w, h, touch, controller, g.cockpit && !g.rearView)
+      else stripHud(c, g.strip, w, h, touch, controller, g.cockpit && !g.rearView)
+      c.restore()
+      return
+    }
     this.crash(g, w, h)
     if (gore) this.windshield(g, w, h, motion)
     this.overlay(g, w, h, dt)
@@ -986,8 +1293,16 @@ export class Hud {
       const x = w * (proj.x * 0.5 + 0.5),
         y = h * (0.5 - proj.y * 0.5) - scale * (1 - label.life) * 46
       this.text(label.text, x, y, 25 * scale, label.crit ? gold : cream, 'center', 900, true)
-      this.text('+' + label.credits + ' CR', x, y + 20 * scale, 16 * scale, gold, 'center')
-      if (label.crit) this.text('HEADSHOT', x, y - 19 * scale, 14 * scale, gold, 'center')
+      if (label.credits) this.text('+' + label.credits + ' CR', x, y + 20 * scale, 16 * scale, gold, 'center')
+      if (label.crit)
+        this.text(
+          g.challenge?.id === 'arsenal' ? 'HEADSHOT   +2 SEC' : 'HEADSHOT',
+          x,
+          y - 19 * scale,
+          14 * scale,
+          gold,
+          'center',
+        )
       c.globalAlpha = 1
     }
     this.labels = this.labels.filter((l) => l.life > 0)
@@ -1010,7 +1325,7 @@ export class Hud {
       }
     }
     c.scale(scale, scale)
-    this.bars(g, W, H, touch)
+    this.bars(g, W, H, touch, controller)
     if (H > 480) this.radar(g, W < 720 ? 63 : 89, H < 570 ? 143 : 170, touch ? 0.76 : 1)
     if (H > 480) {
       const x = W < 720 ? 63 : 89,
@@ -1032,9 +1347,12 @@ export class Hud {
               ? deck.name.toUpperCase() + ' RF'
               : g.player.x < WEST.edge
                 ? g.world
-                  ? (g.world.closest(g.player)?.name.toUpperCase() ??
-                    (mileage(g.player.x) > tunnel ? 'SUMMIT PASS' : 'ROUTE 9'))
-                  : districtAt(g.player.x)
+                  ? (g.world.here.plan.rooms.find((l) => within(l, g.player))?.room.name.toUpperCase() ??
+                    g.world.closest(g.player)?.name.toUpperCase() ??
+                    regions[
+                      countySection(Math.floor(mileage(g.player.x) / 96), !!g.world.index).zone
+                    ].name.toUpperCase())
+                  : districtAt(g.player.x, !g.arena.multi)
                 : g.player.x < WEST.lot
                   ? g.atGarage
                     ? 'MOTOR CLUB'
@@ -1136,11 +1454,12 @@ export class Hud {
     const badgeWidth = at ? 184 : 128
     const world = g.world
     const hideRoute =
-      world &&
-      (world.job?.kind === 'race' ||
-        world.job?.kind === 'hunt' ||
-        (!world.job && inBay(p)) ||
-        (!!world.result && g.time - world.result.time < 4.7))
+      (!!g.challenge && !at) ||
+      (world &&
+        (world.job?.kind === 'race' ||
+          world.job?.kind === 'hunt' ||
+          (!world.job && inBay(p)) ||
+          (!!world.result && g.time - world.result.time < 4.7)))
     if (world && !hideRoute && !at && (g.vehicle || pin || mileage(p.x) > 0)) {
       const w = world,
         d = mileage(p.x)
@@ -1185,19 +1504,26 @@ export class Hud {
                 ? 'GATES OPEN NEXT WAVE'
                 : 'SUNSET CIRCUIT    ' + g.gates.size + ' / 4    •    ' + gateReward + ' CR'
       const row = H < 500 ? 99 : touch ? 92 : 54
-      if (!g.world && !g.enemies.some((z) => isBoss(z.kind) && z.hp > 0)) {
+      if (!g.challenge && !g.world && !g.enemies.some((z) => isBoss(z.kind) && z.hp > 0)) {
         this.rect(W / 2 - 120, row - 17, 240, 34, '#071826df')
         this.rect(W / 2 - 120, row - 17, 4, 34, teal)
         this.text(text, W / 2, row, 19, teal, 'center', 900, true)
       }
       if (!touch) {
-        const line = controller
-          ? 'RT / LT   DRIVE      L   STEER      A   BOOST     B   BRAKE     X   REAR    Y   CAM    L3   SONIC    D-PAD →   EXIT'
-          : W > 1080
-            ? 'W / S   DRIVE      A / D   STEER      SHIFT   BOOST     SPACE   BRAKE     V   CAM     Z   REAR     H   SONIC      E   EXIT'
-            : 'WASD   DRIVE     SHIFT   BOOST     SPACE   BRAKE     H   SONIC      E   EXIT'
+        const line =
+          g.challenge?.id === 'rally'
+            ? controller
+              ? 'RT   GAS    L   STEER    A   BOOST    B   BRAKE    L3   SONIC    Y   CAM'
+              : 'W   GAS    A / D   STEER    SHIFT   BOOST    SPACE   BRAKE    H   SONIC    V   CAM'
+            : controller
+              ? 'RT / LT   DRIVE      L   STEER      A   BOOST     B   BRAKE     X   REAR    Y   CAM    L3   SONIC    D-PAD →   EXIT'
+              : W > 1080
+                ? 'W / S   DRIVE      A / D   STEER      SHIFT   BOOST     SPACE   BRAKE     V   CAM     Z   REAR     H   SONIC      E   EXIT'
+                : 'WASD   DRIVE     SHIFT   BOOST     SPACE   BRAKE     H   SONIC      E   EXIT'
         const turn =
-          g.world && Math.abs(g.vehicle.speed) < 2 ? (controller ? 'D-PAD ←' : 'R') + '   U-TURN     ' : ''
+          (g.world || g.challenge?.id === 'rally') && Math.abs(g.vehicle.speed) < 2
+            ? (controller ? 'D-PAD ←' : 'R') + '   U-TURN     '
+            : ''
         const hint =
           (g.world?.job?.kind === 'race' ? '' : turn) +
           (g.world && !controller && W > 800 ? line + '     TAB   MAP' : line)
@@ -1229,8 +1555,43 @@ export class Hud {
       c.restore()
     }
     if (g.world) this.motorClub(g, W, H, touch, controller)
+    if (g.challenge && !g.challenge.started) {
+      const x = W / 2,
+        y = Math.max(181, H * 0.312)
+      const width = Math.min(550, W - 34)
+      this.rect(x - width / 2, y - 54, width, 108, '#081625ea')
+      this.rect(x - width / 2, y - 54, 5, 108, teal)
+      this.text(
+        (controller ? 'RT' : touch ? 'STICK ↑' : 'W') + '   ACCELERATE TO START',
+        x,
+        y - 22,
+        29,
+        cream,
+        'center',
+        900,
+        true,
+      )
+      this.text(
+        rallyGoal + ' KILLS    /    ' + gateGoal + ' GREEN GATES    /    2.16 KM',
+        x,
+        y + 8,
+        18,
+        mint,
+        'center',
+        800,
+      )
+      this.text(
+        g.vehicle?.armed ? 'TURRET FIRES AHEAD WHILE MOVING' : 'GATES REPAIR THE CAR AND ADD 3 SEC',
+        x,
+        y + 31,
+        16,
+        gold,
+        'center',
+      )
+    }
     const route = g.route
     const nearby = g.nearbyCase
+    const targetPerson = g.extortionTarget()
     if (nearby) {
       const y = H * 0.5 + Math.max(82, H * 0.1),
         key = controller ? '[ A ]' : touch ? '»' : '[ E ]'
@@ -1277,13 +1638,60 @@ export class Hud {
       this.rect(W / 2 - 150, y - 17, 300, 34, '#081925ed')
       this.rect(W / 2 - 150, y - 17, 3, 34, color)
       this.text(prompt + '    ' + action, W / 2, y, 19, color, 'center')
-    } else if (g.nearbyCar) {
+    } else if (!targetPerson && g.nearbyCar) {
       const car = g.nearbyCar
       const prompt = controller ? 'D-PAD →' : touch ? '»' : '[ E ]'
-      const y = H * 0.64
-      this.rect(W / 2 - 115, y - 17, 230, 35, '#071826e8')
-      this.rect(W / 2 - 115, y - 17, 3, 35, teal)
-      this.text(prompt + '    DRIVE ' + car.model.name.toUpperCase(), W / 2, y, 19, teal, 'center', 900)
+      const y = H * (g.thirdPerson ? 0.86 : 0.64)
+      const action = car.driver ? 'HIJACK' : 'DRIVE'
+      const color = car.driver ? gold : teal
+      const width = Math.min(W - 20, 310)
+      this.rect((W - width) / 2, y - 17, width, 35, '#071826e8')
+      this.rect((W - width) / 2, y - 17, 3, 35, color)
+      this.text(
+        prompt + '    ' + action + ' ' + car.model.name.toUpperCase(),
+        W / 2,
+        y,
+        19,
+        color,
+        'center',
+        900,
+      )
+    } else if (g.world && !g.vehicle && !g.atShop) {
+      const speech = targetPerson ? undefined : g.world.here.neighbours.speech
+      const a = targetPerson ?? speech?.person ?? g.neighbour
+      if (a) {
+        const key = controller ? '[ A ]' : touch ? '»' : '[ E ]'
+        const label = a.name.toUpperCase() + '   /   ' + a.job.toUpperCase()
+        const action = targetPerson
+          ? 'EXTORT'
+          : a.weapon && !a.helped
+            ? 'GET ' + GUNS.find((g) => g.id === a.weapon)!.name.toUpperCase()
+            : 'TALK'
+        const width = Math.min(W - 28, speech ? 534 : 396)
+        const height = speech ? 67 : 39
+        c.save()
+        c.translate((W - width) / 2, H * (H < 500 ? 0.68 : 0.72) - height / 2)
+        this.rect(0, 0, width, height, '#081925f2')
+        this.rect(0, 0, 4, height, a.weapon ? gold : mint)
+        const fit = (word: string, x: number, y: number, size: number, color: string, max: number) => {
+          c.font = 'bold ' + size + 'px ' + condensed
+          c.fillStyle = color
+          c.textAlign = 'left'
+          c.textBaseline = 'middle'
+          c.fillText(word, x, y, max)
+        }
+        fit(label, 18, 19, 18, mint, width * 0.57)
+        fit(
+          speech ? speech.reward.toUpperCase() : key + '   ' + action,
+          width * 0.65,
+          19,
+          18,
+          gold,
+          width * 0.32,
+        )
+        if (speech) fit(speech.line, 18, 44, 19, cream, width - 32)
+        c.restore()
+      }
     }
     if (g.onBreak && !touch && g.breakLeft) {
       const y = H - 38
@@ -1308,7 +1716,7 @@ export class Hud {
       c.globalAlpha = clamp(10 - g.time, 0, 1) * 0.96
       const words =
         g.world && !g.melee && !controller
-          ? 'E   DRIVE     •     W   FOLLOW ROUTE 9     •     TAB   MAP & WEAPONS'
+          ? 'E  DRIVE / TALK    •    G  GARAGE    •    T  VIEW    •    U  FISTS    •    TAB  MAP & WEAPONS'
           : g.melee
             ? controller
               ? 'RT  SWING     •     LT  HEAVY     •     D-PAD ←  SWITCH'
@@ -1317,7 +1725,7 @@ export class Hud {
               ? 'LT  AIM     •     RT  FIRE     •     A  USE     •     D-PAD ←  MELEE'
               : drag
                 ? 'DRAG TO LOOK     •     CLICK TO FIRE     •     C  MELEE     •     TAB  INVENTORY'
-                : 'WASD  MOVE     •     SHIFT  SPRINT     •     SPACE  DASH     •     C  MELEE     •     TAB  INVENTORY'
+                : 'WASD  MOVE    •    SHIFT  SPRINT    •    T  VIEW    •    X  PUNCH    •    K  KICK    •    C  MELEE'
       this.text(words, W / 2, H - 36, 16, cream, 'center', 700)
     }
     c.restore()

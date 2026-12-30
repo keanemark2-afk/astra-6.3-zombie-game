@@ -17,7 +17,7 @@ export async function overdrive(page) {
     await wait(() => window.inspectGame().game.vehicle.air > 2)
     await snap(map + '-fly')
     await page.keyboard.down('d')
-    await wait(() => window.inspectGame().game.race.target > 1)
+    await wait(() => window.inspectGame().game.vehicle.steer > 0.18)
     await page.keyboard.up('d')
     await page.keyboard.press('Tab')
     await page.keyboard.press('e')
@@ -43,11 +43,11 @@ export async function overdrive(page) {
       for (let i = 0; i < 7000 && g.phase === 'fight'; i++) {
         const r = g.race,
           c = g.vehicle
-        const marker = r.markers.find((a) => !a.passed && a.kind !== 'wall' && c.x - a.x < 38)
-        const z = g.enemies.find((a) => a.hp && c.x - a.x > 0 && c.x - a.x < 38)
-        const target = z ? Math.round((6 + c.z - r.offset - z.z) / 4) : marker?.index
+        const next = r.markers.find((m) => !m.passed && m.kind !== 'wall')
+        const enemy = g.enemies.find((z) => z.hp && z.x < c.x && (!next || z.x > next.x))
+        const offset = enemy ? enemy.z - window.previewTools.lane(enemy.x) : next ? 6 - next.index * 4 : 0
         g.tick(1 / 90, {
-          strafe: target === undefined ? 0 : Math.sign(target - r.target),
+          strafe: window.roadInput(c, window.previewTools, offset),
           forward: 1,
           boost: false,
         })

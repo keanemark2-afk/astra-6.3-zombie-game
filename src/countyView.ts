@@ -1,9 +1,10 @@
+import { interiors } from './interiors'
 import * as T from 'three'
 import { WEST } from './west'
-import { exitZ, lane } from './highway'
+import { exitZ, lane, slope } from './highway'
 import {
   bypass,
-  boundary,
+  skidPad,
   crossStreets,
   gantries,
   halfRoute,
@@ -13,7 +14,9 @@ import {
   type Stop,
 } from './county'
 import { glow, matte, metal, neon, paint, panel, Shapes, spot, weather } from './geometry'
-import { rng, type Pt } from './math'
+import type { Pt } from './math'
+import { landscape } from './landscape'
+
 import { suitcase } from './street'
 import type { Cache } from './loot'
 
@@ -45,8 +48,8 @@ function sign(title: string, sub: string, color: number) {
 }
 function storefront(scene: T.Group, stop: Stop) {
   const { x, z, side, id, color, name, service } = stop
-  const s = new Shapes(),
-    t = new Shapes()
+  const s = Shapes.scenery(),
+    t = Shapes.scenery()
   const signboard = sign(name, service, color)
   const front = z - side * 8
   const yaw = side > 0 ? Math.PI : 0
@@ -155,41 +158,43 @@ function storefront(scene: T.Group, stop: Stop) {
   t.mesh(scene, neon, false, false)
 }
 
-// A low-poly silhouette keeps long sight lines along the highway inexpensive.
-function roadsidePalm(s: Shapes, x: number, z: number, h: number) {
-  s.rod([x, -0.08, z], [x, h, z], 0.29, 0x603e39, 0.16, 7)
-  for (let j = 0; j < 16; j++) {
-    const reach = 3.2 + (j % 3) * 0.72,
-      fall = 1.3 - (j % 4) * 1.14
-    const color = j % 3 ? 0x205346 : 0x2b6450
-    s.at(x, h, z, j * 2.4, () => {
-      for (const k of [-1, 1]) {
-        s.face(
-          [
-            [0, 0, 0],
-            [reach * 0.52, 1.16 + fall * 0.36, 0],
-            [reach * 0.57, 0.83 + fall * 0.36, k * 0.47],
-          ],
-          color,
-        )
-        s.face(
-          [
-            [reach * 0.52, 1.16 + fall * 0.36, 0],
-            [reach, fall, 0],
-            [reach * 0.57, 0.83 + fall * 0.36, k * 0.47],
-          ],
-          color,
+function driftLot(ground: Shapes, t: Shapes, group: T.Group) {
+  const { x, z, w, d } = skidPad
+  ground.box(x, -0.127, z, w, 0.208, d, 0x3c424e)
+  for (const side of [-1, 1]) {
+    ground.box(x, -0.016, z + side * (d / 2 - 0.54), w, 0.01, 0.19, 0xe4b559)
+    for (let j = 0; j < 6; j++) {
+      const a = x - 33 + j * 3.8
+      ground.box(a, -0.017, z + side * 12.3, 0.09, 0.011, 5.15, 0xe7d19f)
+    }
+  }
+  for (const dx of [-14, 12])
+    for (const radius of [7.7, 9.5, 11]) {
+      for (let n = 0; n < 44; n++) {
+        const a = (Math.PI * 2 * n) / 44
+        ground.box(
+          x + dx + radius * Math.cos(a),
+          -0.013,
+          z + radius * Math.sin(a),
+          0.24,
+          0.006,
+          radius * 0.15,
+          0x242434,
+          0,
+          -a,
         )
       }
-    })
-  }
+    }
+  const tex = sign('DRIFT LOT', 'MAPLE HEIGHTS   /   TEST AREA', gold)
+  const label = panel(group, tex, x + 22, -0.007, z, 10, 2.5, 0)
+  label.rotation.set(-Math.PI / 2, Math.PI / 2, 0, 'YXZ')
+  for (let j = 0; j < 5; j++) t.box(x + 26 + j * 1.3, -0.008, z + 5, 0.64, 0.01, 1.62, gold, 0, 0.52)
 }
-
 export function buildCounty(scene: T.Scene, plan: CountyPlan, cinema: boolean) {
   const root = new T.Group()
   scene.add(root)
-  const chunks: { x: number; group: T.Group }[] = []
-  const r = rng(cinema ? 1445 : 585)
+  const visit = interiors(root, plan.rooms)
+  const chunks: { x: number; group: T.Group; animate: (t: number) => void }[] = []
   const home = cinema ? 'Drive-In' : 'Sunset Motel',
     away = cinema ? 'Sunset Motel' : 'Drive-In'
   const beam = new T.PlaneGeometry(17, 12)
@@ -206,26 +211,95 @@ export function buildCounty(scene: T.Scene, plan: CountyPlan, cinema: boolean) {
   )
   for (let i = 0; i < 16; i++) {
     const group = new T.Group(),
-      s = new Shapes(),
-      t = new Shapes(),
-      ground = new Shapes()
+      s = Shapes.scenery(),
+      t = Shapes.scenery(),
+      ground = Shapes.scenery()
     const X = WEST.edge - 96 * i - 48
-    chunks.push({ x: X, group })
+    const tile = plan.blocks[i]
+    const animate = landscape(group, tile, false, tile.lots)
+    chunks.push({ x: X, group, animate })
     root.add(group)
-    ground.box(X, -0.275, exitZ, 96, 0.44, 290, cinema ? 0x775865 : 0x9e7156)
+    if (i === 2) driftLot(ground, t, group)
+    const builtUp = ['suburb', 'village', 'city'].includes(tile.section.zone)
+    const city = tile.section.zone === 'city'
+    if (builtUp) {
+      // Build each paving slab from the lane edges so the seams follow the bends.
+      for (let j = 0; j < 48; j++) {
+        const x = X - 47 + j * 2
+        if (x > WEST.edge - 43 || crossStreets.some((d) => Math.abs(x - WEST.edge + d) < 7)) continue
+        for (const side of [-1, 1]) {
+          const z = lane(x) + side * 10.8
+          if (Math.abs(x - skidPad.x) < skidPad.w / 2 && Math.abs(z - skidPad.z) < skidPad.d / 2 + 1.8) continue
+          const a = x - 0.982,
+            b = x + 0.982
+          const az = lane(a),
+            bz = lane(b)
+          function slab(start: number, end: number, y: number, c: number) {
+            ground.face(
+              [
+                [a, y, az + side * start],
+                [b, y, bz + side * start],
+                [b, y, bz + side * end],
+                [a, y, az + side * end],
+              ],
+              c,
+            )
+          }
+          slab(9, 9.32, 0.012, city ? 0x9fbed0 : 0xe3c4a2)
+          slab(9.34, 12.5, 0.006, city ? (j % 3 ? 0x697787 : 0x758493) : j % 3 ? 0xb9a291 : 0xad9884)
+          slab(12.52, 12.74, 0.011, 0x725b55)
+          if ((j + side * 3) % 12 === 0) {
+            const angle = -Math.atan(slope(x))
+            ground.at(x, 0, lane(x) + side * 8.74, angle, () => {
+              ground.box(0, 0.009, 0, 0.93, 0.015, 0.47, 0x282e35)
+              for (let i = -4; i <= 4; i++) ground.box(i * 0.093, 0.019, 0, 0.036, 0.012, 0.42, 0x606365)
+            })
+          }
+        }
+      }
+      // Short paths join the actual front doors to the paving along Route 9.
+      for (const lot of tile.lots) {
+        if (!lot.room) continue
+        const curb = lane(lot.x) + lot.side * 12.65
+        const door = lot.z - (lot.side * lot.d) / 2
+        const length = (door - curb) * lot.side
+        if (length <= 0 || length > 13) continue
+        const slabs = Math.ceil(length / 1.35)
+        for (let i = 0; i < slabs; i++)
+          ground.box(
+            lot.x,
+            -0.033,
+            curb + (lot.side * length * (i + 0.5)) / slabs,
+            city ? 3.3 : 1.67,
+            0.066,
+            length / slabs - 0.021,
+            city ? 0x798490 : 0xb6aa99,
+          )
+      }
+    }
     for (const { style, x, z, h } of plan.boxes) {
       if (x < X - 48 || x >= X + 48) continue
-      if (style === 'palm') roadsidePalm(s, x, z, h)
       if (style !== 'lamp') continue
       const k = Math.sign(z - lane(x))
-      const warm = Number(k > 0)
-      const color = warm ? gold : teal
+      if (h < 2) {
+        // Unlit roads use reflector posts, with taller snow poles in the pass.
+        const snow = tile.section.zone === 'alpine'
+        const tint = snow ? 0xe9692d : 0xe3ddd1
+        s.box(x, h / 2, z, 0.14, h, 0.18, tint)
+        s.box(x, h - 0.21, z, 0.15, 0.27, 0.19, ink)
+        t.box(x, h - 0.21, z, 0.17, 0.109, 0.12, k > 0 ? 0xf1b23a : 0xf1efea)
+        if (snow) s.rod([x, h, z], [x, h + 0.84, z], 0.033, tint)
+        continue
+      }
+      const warm = Number(!city || k > 0)
+      const color = city ? (warm ? gold : teal) : 0xffedcb
       const end = z - k * 4.1
       s.rod([x, -0.1, z], [x, h - 1, z], 0.16, ink, 0.089)
       s.rod([x, h - 1.06, z], [x, h, end], 0.093, steel)
       s.box(x, h, end, 0.59, 0.26, 2.1, ink)
       t.box(x, h - 0.16, end, 0.55, 0.086, 1.98, color)
-      for (const y of [0.64, 1.23]) t.box(x, y, z, 0.35, 0.21, 0.35, color)
+      s.box(x, 0.32, z, 0.37, 0.64, 0.37, steel)
+      if (city) for (const y of [0.64, 1.23]) t.box(x, y, z, 0.35, 0.15, 0.35, color)
       glow(group, [x, h - 0.25, end], color, 5.4, 0.62, 2.5)
       const light = new T.Mesh(beam, pools[warm])
       light.position.set(x, 0.025, end - k * 1.8)
@@ -239,61 +313,28 @@ export function buildCounty(scene: T.Scene, plan: CountyPlan, cinema: boolean) {
         for (let j = 0; j < 12; j++) ground.box(X - 44 + j * 8, -0.026, z, 3.61, 0.009, 0.14, 0xedb44c)
         for (const a of [-1, 1]) ground.box(X, -0.024, z + a * 5.4, 96, 0.01, 0.136, 0xe2ceb3)
       }
-      for (let m = 0; m < 11; m++) {
-        const x = X + (r() - 0.5) * 96,
-          z = exitZ + k * (boundary + 14 + r() * 38)
-        const h = 6 + r() * 39
-        if ((i + Number(cinema)) % 6 < 3) {
-          s.rod([x, -2, z], [x, h, z], 17, 0x673d4d, 5 + r() * 6, 6)
-          s.rod([x, h * 0.58, z], [x, h + 1.2, z], 11, 0xaa5d48, 6, 6)
-        } else {
-          s.box(x, h / 2, z, 8, h, 10, ink)
-          t.box(x, h - 0.42, z, 8.12, 0.23, 10.18, k > 0 ? teal : gold)
-          for (let j = 2; j < h - 1; j += 2)
-            for (let l = -2; l <= 2; l++)
-              if (r() < 0.42) t.box(x + l * 1.48, j, z - k * 5.03, 0.81, 0.57, 0.11, r() < 0.44 ? teal : white)
-        }
-      }
-      for (let j = 0; j < 115; j++) {
-        const x = X + (r() - 0.5) * 96,
-          z = exitZ + k * (18 + r() * 90)
-        if (
-          Math.abs(z - lane(x)) < 12 ||
-          Math.abs(z - exitZ - k * bypass) < 7 ||
-          crossStreets.some((d) => Math.abs(x - WEST.edge + d) < 8) ||
-          plan.sites.some((a) => Math.abs(x - a.x) < 21 && Math.abs(z - a.z) < 26)
-        )
-          continue
-        const w = r() * 0.58
-        ground.oval(x, -0.061, z, w, 0.069 + w * 0.29, w * 0.72, r() > 0.5 ? 0x654045 : 0x766345, true)
-      }
-      for (let j = 0; j < 5; j++) {
-        const x = X - 41 + j * 19
-        const z = exitZ + k * 103
-        s.rod([x, 0, z], [x, 5.5, z], 0.34, 0x30494b, 0.19)
-        for (const l of [-1, 1]) {
-          s.rod([x, 1.52, z], [x + l * 1.05, 2.39, z], 0.16, 0x30494b)
-          s.rod([x + l * 1.05, 2.39, z], [x + l * 1.05, 3.4 + r(), z], 0.18, 0x30494b)
-        }
-      }
-      for (let j = 0; j < 4; j++) {
-        const x = X - 36 + j * 24,
-          z = lane(x) + k * 8.8
-        if (!crossStreets.some((d) => Math.abs(x - WEST.edge + d) < 9)) {
-          for (let l = -4; l <= 4; l++)
-            t.box(x + 2 * l, 0.012, lane(x + 2 * l) + k * 8.35, 0.13, 0.035, 0.11, j % 2 ? 0xff9c42 : teal)
-        }
-        if (i === 15) continue
-        if (i % 3 === 0 || j === 1) {
-          const z0 = z - k * 1.1
-          glow(group, [x, 0.035, z0], k < 0 ? teal : gold, 1.1, 0.53, 0.48)
-        }
+      // Raised road studs mark the centre line. Use fewer lights on rural verges.
+      for (let j = 0; j < 8; j++) {
+        const x = X - 42 + j * 12
+        if (crossStreets.some((d) => Math.abs(x - WEST.edge + d) < 7)) continue
+        const z = lane(x)
+        if (k === 1) t.box(x, 0.018, z, 0.12, 0.027, 0.11, 0xe5b353)
+        if (city || i === 15) t.box(x, 0.017, z + k * 8.34, 0.14, 0.022, 0.09, 0xc5dbe5)
       }
     }
     for (const d of crossStreets) {
       const x = WEST.edge - d
       if (x < X - 48 || x >= X + 48) continue
       ground.box(x, -0.117, exitZ, 12, 0.208, 174, 0x424552)
+      for (const side of [-1, 1]) {
+        const z = lane(x) + side * (builtUp ? 13.32 : 10.82)
+        ground.box(x - side * 2.86, 0.001, z, 5.46, 0.008, 0.31, 0xe5e0d0)
+        if (builtUp)
+          for (let n = -6; n <= 6; n++) {
+            const x1 = x + n * 0.86
+            ground.box(x1, 0.003, lane(x1) + side * 10.98, 0.47, 0.01, 2.39, 0xd6d4c8)
+          }
+      }
       for (let j = -9; j <= 9; j++) {
         const z = exitZ + j * 8
         if (Math.abs(z - lane(x)) > 12) ground.box(x, -0.009, z, 0.16, 0.011, 3.42, gold)
@@ -308,11 +349,11 @@ export function buildCounty(scene: T.Scene, plan: CountyPlan, cinema: boolean) {
     s.mesh(group, matte)
     t.mesh(group, neon, false, false)
   }
-  const s = new Shapes(),
-    t = new Shapes()
+  const s = Shapes.scenery(),
+    t = Shapes.scenery()
   for (const b of plan.boxes) {
     const { x, z, w, d, h, style } = b
-    if (style === 'lamp' || style === 'palm') continue
+    if (style === 'lamp' || style === 'landscape') continue
     if (style === 'tank') {
       s.rod([x, 0, z], [x, h, z], d / 2, 0x9c9990, d / 2, 16)
       s.rod([x, h, z], [x, h + 0.94, z], d / 2, steel, 0.36, 16)
@@ -342,7 +383,7 @@ export function buildCounty(scene: T.Scene, plan: CountyPlan, cinema: boolean) {
       panel(
         root,
         sign(label, sub, k === 1 ? teal : gold),
-        x + 0.275 * k,
+        x + 0.337 * k,
         8.59,
         z,
         13.42,
@@ -373,7 +414,11 @@ export function buildCounty(scene: T.Scene, plan: CountyPlan, cinema: boolean) {
   return (cam: Pt, time: number, caches: Cache[], active: boolean) => {
     root.visible = active
     if (!active) return
-    for (const { group, x } of chunks) group.visible = Math.abs(cam.x - x) < 245
+    visit(cam)
+    for (const { group, x, animate } of chunks) {
+      group.visible = Math.abs(cam.x - x) < 245
+      if (group.visible) animate(time)
+    }
     update.forEach((fn, i) => fn(time, caches[caches.length - 3 + i], cam))
   }
 }

@@ -1,11 +1,17 @@
+import { courses } from './strip'
+import { deathCourse } from './deathRace'
+import { helicopter, missions, trialCar, type MissionId } from './challenges'
+import { challengeMenu } from './challengeMenu'
+import { makes, setups, newTune } from './collection'
 import { Career } from './career'
 import { GarageMenu } from './garage'
 import { meleeWeapons } from './melee'
 import { ARENAS } from './arena'
 import './style.css'
-import { CODES, DEFAULTS, GUNS, STARTER, DIFFICULTY, type Options } from './content'
+import { lightModes, CODES, DEFAULTS, GUNS, STARTER, DIFFICULTY, type Options } from './content'
 import { neonScore } from './overdrive'
-import { Game, idle } from './game'
+import { Game, head, idle } from './game'
+import { lane, slope } from './highway'
 import { Menu, find, formatPref, type Mode } from './interface'
 import { Hud } from './hud'
 import { Controls } from './input'
@@ -31,8 +37,10 @@ try {
   if (!ARENAS[prefs.location]) prefs.location = 0
   if (!DIFFICULTY[prefs.difficulty]) prefs.difficulty = 1
   if (![0, 1, 2].includes(prefs.quality)) prefs.quality = 1
+  if (!lightModes[prefs.lights]) prefs.lights = 0
   prefs.volume = clamp(prefs.volume, 0, 1)
   prefs.music = clamp(prefs.music, 0, 1)
+  prefs.footsteps = clamp(prefs.footsteps, 0, 1)
   prefs.sensitivity = clamp(prefs.sensitivity, 0.15, 3)
   prefs.fov = clamp(prefs.fov, 55, 96)
   if (Number.isSafeInteger(saved.best)) best = Math.max(0, saved.best)
@@ -50,7 +58,7 @@ function save() {
 
 document.body.innerHTML =
   '<canvas id="world" aria-label="Dead Shift 3D game"></canvas><canvas id="hud"></canvas><div id="touch" hidden></div><div id="backdrop"></div><canvas id="sparks"></canvas><div id="screen"></div>'
-const canvas = find<HTMLCanvasElement>('#world')
+let canvas = find<HTMLCanvasElement>('#world')
 const graphicsNotice = document.createElement('div')
 graphicsNotice.id = 'graphics-notice'
 graphicsNotice.setAttribute('role', 'status')
@@ -72,15 +80,28 @@ let last = 0,
 const dt = 1 / 90
 const career = Career.load(),
   club = new GarageMenu(menu.root, career)
+let parked: Game | undefined
 let clubReturn: Mode = 'home'
+let ride = trialCar()
 const controller = new Controller(prefs, act, () => {
   menu.pad.hidden = mode !== 'play' || !controls.touch || controller.active
   if (mode === 'help') show('help')
 })
-const controls = new Controls(canvas, prefs, () => (mode === 'play' ? game : undefined), act, controller)
+const controls = new Controls(
+  () => canvas,
+  prefs,
+  () => (mode === 'play' ? game : undefined),
+  act,
+  controller,
+)
 function graphics() {
   try {
+    if (restoring) {
+      replaceGraphics()
+      if (restoring) return
+    }
     if (!view) view = new View(canvas, prefs)
+    else view.resize()
     return view
   } catch (error) {
     console.error(error)
@@ -88,6 +109,17 @@ function graphics() {
   }
 }
 function trackScore() {
+  if (game?.strip) {
+    game.strip.save()
+    return
+  }
+  if (game?.challenge) {
+    if (game.phase === 'won' && career.finishRun(game.challenge, game.score)) {
+      record = true
+      career.save()
+    }
+    return
+  }
   if (game?.world) {
     career.save()
     return
@@ -113,13 +145,16 @@ function show(next: Mode) {
   }
   if (next !== 'play') controls.release()
   mode = next
-  if (next === 'home') {
+  if (next === 'home' || next === 'challenges') {
+    game?.strip?.save()
+    parked = undefined
     game = undefined
     view?.leave()
   }
   if (next === 'won' || next === 'lost' || next === 'pause' || next === 'draft') trackScore()
   const active = game && (mode !== 'arsenal' || previous !== 'lost') ? game : undefined
   menu.show(next, prefs, controls.touch && !controller.active, best, record, active, controller.active)
+  if (next === 'challenges') menu.root.innerHTML = challengeMenu(career, prefs.location, ride)
   if (next === 'home') {
     const cash = menu.root.querySelector('.cash')
     if (cash) cash.textContent = 'Open world   ' + career.credits.toLocaleString('en-US') + ' CR'
@@ -130,42 +165,87 @@ function show(next: Mode) {
     accumulator = 0
   }
 }
-function start(race = false, world = false) {
+function start(race = false, world = false, mission?: MissionId) {
   if (!graphics()) return
   game = new Game(prefs.difficulty, STARTER, __TEST__ ? 312 : undefined, ARENAS[prefs.location])
+  if (mission) {
+    const installed = career.tune(ride.make)
+    if (mission === 'rally' && installed) {
+      const { paint, setup } = ride.tune
+      ride.tune = { ...installed, paint, setup }
+    }
+    game.startChallenge(mission, ride)
+    game.challenge!.best = career.bestRun(game.challenge!.key)
+  }
   if (world) game.startWorld(career)
   if (race) game.startOverdrive(raceBest)
   if (raceBest >= neonScore) for (const car of game.cars) car.neonKit = true
   record = false
   view!.reset()
   view!.prepare(game.layout, game.world)
-  hud.reset(!shownIntro)
-  if (!race) shownIntro = true
+  hud.reset(!mission && !shownIntro)
+  if (!race && !mission) shownIntro = true
   show('play')
   return game
 }
 function configure() {
   save()
   sound.settings()
-  view?.resize()
+  if (game && !restoring) view?.resize()
 }
 function fullscreen() {
   if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
   else if (document.fullscreenEnabled) void document.documentElement.requestFullscreen().catch(() => {})
 }
 function act(action: string, n = 0) {
-  if (restoring && action !== 'mute' && action !== 'home') return
+  // The title, options and challenge lists work without a graphics device.
+  // Hold gameplay input until the interrupted scene is ready to resume.
+  if (
+    restoring &&
+    (game || mode === 'garage') &&
+    !['mute', 'home', 'settings', 'defaults', 'help', 'screen', 'back', 'club-return'].includes(action)
+  )
+    return
   sound.start()
+  if (game?.strip) {
+    if (['club-open', 'jobs', 'ready', 'arsenal'].includes(action)) {
+      game.strip.save()
+      game = parked
+      parked = undefined
+      if (game) view?.prepare(game.layout, game.world)
+      view?.reset()
+      show('garage')
+      club.render()
+      return
+    }
+    if (action === 'melee' || action === 'retry') {
+      game.strip.save()
+      game.startStrip(career, game.strip.id, game.strip.index, game.strip.route)
+      if (mode !== 'play') show('play')
+      return
+    }
+  }
+  if ((action === 'track' || action === 'death') && !game && mode === 'home' && graphics()) {
+    clubReturn = 'home'
+    show('garage')
+    club.open('garage')
+    club.change('club-track', 0)
+    if (action === 'death') club.change('club-course', deathCourse)
+    return
+  }
+  if (action === 'ride-shop' && (mode === 'lost' || mode === 'won')) show('challenges')
   if (
     action === 'dealer' ||
+    action === 'ride-shop' ||
     action === 'jobs' ||
     action === 'club-open' ||
     (action === 'ready' && game?.world)
   ) {
-    if ((game && !game.world) || !['play', 'home', 'pause'].includes(mode) || !graphics()) return
+    if ((game && !game.world) || !['play', 'home', 'pause', 'challenges'].includes(mode) || !graphics()) return
     clubReturn = mode
     show('garage')
-    club.open(action === 'dealer' ? 'dealer' : action === 'jobs' ? 'jobs' : 'garage', game)
+    if (action === 'ride-shop') club.open('dealer', undefined, ride)
+    else club.open(action === 'dealer' ? 'dealer' : action === 'jobs' ? 'jobs' : 'garage', game)
     career.save()
     return
   }
@@ -176,7 +256,33 @@ function act(action: string, n = 0) {
       if (game && clubReturn === 'pause') view?.draw(game, 0, [])
     }
     switch (action) {
+      case 'club-run':
+        if (club.workshop?.tab !== 3 || !career.owns(club.id) || n !== club.workshop.course || !graphics())
+          return
+        parked = game
+        game = new Game(prefs.difficulty, STARTER, __TEST__ ? 312 : undefined, ARENAS[prefs.location])
+        game.startStrip(career, club.id, n, club.workshop.route)
+        view!.reset()
+        hud.reset(false)
+        show('play')
+        return
+      case 'club-choose':
+        if (!game && clubReturn === 'challenges') {
+          ride = { make: club.id, tune: { ...club.tune } }
+          leave()
+        }
+        return
+      case 'club-trial':
+        if (!game) {
+          ride = { make: club.id, tune: { ...club.tune } }
+          start(false, false, 'rally')
+        }
+        return
       case 'club-return':
+        if (club.workshop) {
+          club.change(club.workshop.choosing ? 'club-scenery' : 'club-workshop', 0)
+          return
+        }
         leave()
         return
       case 'club-drive':
@@ -227,7 +333,9 @@ function act(action: string, n = 0) {
           show('play')
           return
         }
-        club.message = 'Move the parked vehicle away from the start grid.'
+        club.message = game.world?.police.active
+          ? 'Lose the police before starting a job.'
+          : 'Move the parked vehicle away from the start grid.'
         break
       }
       case 'club-tune':
@@ -236,13 +344,17 @@ function act(action: string, n = 0) {
       default:
         club.change(action, n)
         career.save()
-        sound.play(action === 'club-buy' || action === 'club-kit' ? 'pickup' : 'select', 0.75)
+        sound.play(
+          action === 'club-buy' || action === 'club-kit' || action === 'club-install' ? 'pickup' : 'select',
+          0.75,
+        )
         return
     }
     club.render()
     return
   }
-  if (game?.race && action === 'arsenal') return
+  if ((game?.race || game?.challenge?.locked) && action === 'arsenal') return
+  if (mode === 'challenges' && action === 'back') action = 'home'
   if (action === 'confirm' && mode === 'arsenal') action = game && previous !== 'lost' ? 'equip' : 'audition'
   if (action === 'audition') {
     if (mode === 'arsenal' && GUNS[menu.choice]) sound.fire(GUNS[menu.choice])
@@ -250,6 +362,41 @@ function act(action: string, n = 0) {
   }
   if (!['back', 'next', 'previous', 'mute', 'screen', 'pause'].includes(action)) sound.play('select', 0.61)
   switch (action) {
+    case 'challenges':
+      show('challenges')
+      break
+    case 'mission':
+      if (mode === 'challenges' && missions[n]) start(false, false, missions[n].id)
+      break
+    case 'ride-prev':
+    case 'ride-next':
+    case 'ride-tune':
+    case 'event-map': {
+      if (mode !== 'challenges') break
+      const active = menu.root.contains(document.activeElement)
+        ? (document.activeElement as HTMLButtonElement)
+        : undefined
+      if (action === 'event-map') {
+        prefs.location = mod(prefs.location + 1, ARENAS.length)
+        save()
+      } else if (action === 'ride-tune') {
+        ride.tune.setup = mod(ride.tune.setup + 1, setups.length)
+      } else {
+        const make = makes[mod(makes.indexOf(ride.make) + (action === 'ride-prev' ? -1 : 1), makes.length)]
+        ride = { make, tune: { ...(career.tune(make) ?? newTune()), setup: ride.tune.setup } }
+      }
+      show('challenges')
+      if (active?.dataset.action) {
+        const index = active.dataset.index
+        const selector =
+          '[data-action="' +
+          active.dataset.action +
+          '"]' +
+          (index !== undefined ? '[data-index="' + index + '"]' : '')
+        menu.root.querySelector<HTMLButtonElement>(selector)?.focus({ preventScroll: true })
+      }
+      break
+    }
     case 'world':
     case 'start':
     case 'overdrive':
@@ -257,6 +404,7 @@ function act(action: string, n = 0) {
       start(
         action === 'overdrive' || (action === 'retry' && !!game?.race),
         action === 'world' || (action === 'retry' && !!game?.world),
+        action === 'retry' ? game?.challenge?.id : undefined,
       )
       break
     case 'home':
@@ -339,8 +487,14 @@ function act(action: string, n = 0) {
       show(previous)
       break
     }
+    case 'camera':
+      game?.toggleView()
+      break
+    case 'fists':
+      game?.toggleFists()
+      break
     case 'melee':
-      if (game?.world && game.vehicle) game.uTurn()
+      if ((game?.world || game?.challenge?.id === 'rally') && game.vehicle) game.uTurn()
       else game?.cycleMelee()
       break
     case 'previous':
@@ -352,10 +506,11 @@ function act(action: string, n = 0) {
         show(previous)
         break
       }
-      if (game) game.cycle(-1)
+      if (game?.vehicle?.tune.mount) game.switchMount()
+      else if (game) game.cycle(-1)
       break
     case 'next':
-      if (game) game.cycle(1)
+      if (game && !game.vehicle?.tune.mount) game.cycle(1)
       break
     case 'perk':
       if (game?.phase === 'draft' && game.choices[n]) {
@@ -368,6 +523,14 @@ function act(action: string, n = 0) {
         game.continueRun()
         show('draft')
       }
+      break
+    case 'lights':
+      prefs.lights = mod(prefs.lights + 1, lightModes.length)
+      save()
+      hud.notice(
+        'Lights   /   ' +
+          (prefs.lights === 1 ? (game?.vehicle ? 'High beams' : 'Flashlight on') : lightModes[prefs.lights]),
+      )
       break
     case 'mute':
       prefs.muted = !prefs.muted
@@ -409,7 +572,7 @@ menu.root.addEventListener('input', (e) => {
   if (id === 'motion') menu.particles.hidden = !!game || !prefs.motion
   save()
   sound.settings()
-  if (id === 'quality') view?.resize()
+  if (id === 'quality' && game && !restoring) view?.resize()
 })
 menu.root.addEventListener('change', (e) => {
   const id = (e.target as HTMLInputElement).dataset.pref
@@ -430,10 +593,25 @@ window.addEventListener(
       act(action, i)
     }
     if (mode === 'garage') {
+      const place = (e.target as HTMLElement)?.dataset.action === 'club-place'
+      if (club.workshop?.choosing && place && e.code.startsWith('Arrow')) {
+        const buttons = Array.from(menu.root.querySelectorAll<HTMLButtonElement>('.scenery-places button'))
+        const i = buttons.indexOf(document.activeElement as HTMLButtonElement)
+        const delta = e.code === 'ArrowUp' ? -3 : e.code === 'ArrowDown' ? 3 : e.code === 'ArrowLeft' ? -1 : 1
+        buttons[mod(i + delta, buttons.length)]?.focus()
+        e.preventDefault()
+        return
+      }
       if (['Escape', 'KeyG', 'KeyJ'].includes(e.code)) run('club-return')
-      else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight')
-        run(e.code === 'ArrowLeft' ? 'club-prev' : 'club-next')
-      else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+      else if (e.code === 'KeyT' && club.page === 'garage') run('club-workshop')
+      else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+        if (club.workshop?.tab === 3)
+          run('club-course', mod(club.workshop.course + (e.code === 'ArrowLeft' ? -1 : 1), courses.length))
+        else if (club.workshop?.tab === 2)
+          run('club-gun', mod(club.workshop.gun + (e.code === 'ArrowLeft' ? -1 : 1), 3))
+        else if (club.workshop) run('club-step', e.code === 'ArrowLeft' ? -1 : 1)
+        else run(e.code === 'ArrowLeft' ? 'club-prev' : 'club-next')
+      } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
         const buttons = Array.from(menu.root.querySelectorAll<HTMLButtonElement>('.club button:enabled'))
         const j = buttons.findIndex((b) => b === document.activeElement)
         buttons[mod(j + (e.code === 'ArrowUp' ? -1 : 1), buttons.length)]?.focus()
@@ -441,6 +619,11 @@ window.addEventListener(
       }
       return
     }
+    if (mode === 'challenges' && slot >= 0 && slot < missions.length) {
+      run('mission', slot)
+      return
+    }
+    if (mode === 'home' && e.code === 'KeyC') run('challenges')
     if (mode === 'home' && (e.code === 'KeyG' || e.code === 'KeyJ')) {
       run(e.code === 'KeyJ' ? 'jobs' : 'dealer')
       return
@@ -457,7 +640,7 @@ window.addEventListener(
     ) {
       if (mode === 'draft') run('break')
       else if (mode === 'pause') run('resume')
-      else if (['help', 'settings', 'arsenal'].includes(mode)) run('back')
+      else if (['help', 'settings', 'arsenal', 'challenges'].includes(mode)) run('back')
       else if (['won', 'lost'].includes(mode)) run('home')
       return
     }
@@ -481,7 +664,8 @@ window.addEventListener(
       } else if (mode === 'arsenal' && tag !== 'BUTTON') run('confirm')
       else if (tag !== 'BUTTON' && mode === 'home') run('world')
       else if (tag !== 'BUTTON' && mode === 'pause') run('resume')
-      else if (tag !== 'BUTTON' && (mode === 'lost' || (mode === 'won' && game?.race))) run('retry')
+      else if (tag !== 'BUTTON' && (mode === 'lost' || (mode === 'won' && (game?.race || game?.challenge))))
+        run('retry')
     }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && mode !== 'settings') {
       const buttons = Array.from(
@@ -510,6 +694,7 @@ window.addEventListener(
 function resize() {
   hud.resize()
   menu.resize()
+  if (!game && mode !== 'garage') return
   view?.resize()
   if (game && mode !== 'play' && view?.env) view.draw(game, 0, [])
 }
@@ -524,28 +709,63 @@ window.addEventListener('pagehide', (event) => {
     view.renderer.forceContextLoss()
   }
 })
-canvas.addEventListener('webglcontextlost', (e) => {
-  if (leaving) return
-  e.preventDefault()
-  restoring = true
+let lastReplacement = -Infinity
+function graphicsReady() {
+  if (leaving || !restoring || !view || view.renderer.getContext().isContextLost()) return
   clearTimeout(noticeTimer)
-  graphicsNotice.textContent = 'Restoring graphics…'
-  noticeTimer = window.setTimeout(() => {
-    graphicsNotice.textContent = 'Graphics unavailable. Reload if the picture does not return.'
-  }, 10000)
-  if (mode === 'play') show('pause')
-  view?.recover()
-})
-// Let Three restore the render targets and state before repainting a paused scene.
-canvas.addEventListener('webglcontextrestored', () =>
-  requestAnimationFrame(() => {
-    if (!view || view.renderer.getContext().isContextLost()) return
-    resize()
-    restoring = false
+  resize()
+  restoring = false
+  graphicsNotice.textContent = 'Graphics restored · Performance mode'
+  noticeTimer = window.setTimeout(() => (graphicsNotice.textContent = ''), 3500)
+}
+function offerGraphicsRetry() {
+  const button = document.createElement('button')
+  button.textContent = 'Retry graphics'
+  button.onclick = replaceGraphics
+  graphicsNotice.textContent = 'Graphics paused. '
+  graphicsNotice.append(button)
+}
+function replaceGraphics() {
+  if (!restoring || leaving || !view) return
+  if (!view.renderer.getContext().isContextLost()) return graphicsReady()
+  // If the browser cannot restore this surface, try a fresh, smaller one.
+  // Hold the current game in memory. Don't keep allocating in a retry loop.
+  const next = canvas.cloneNode(false) as HTMLCanvasElement
+  next.width = next.height = 1
+  lastReplacement = performance.now()
+  try {
+    view.reconnect(next)
+  } catch {
+    offerGraphicsRetry()
+    return
+  }
+  canvas.replaceWith(next)
+  canvas = next
+  graphicsReady()
+}
+document.addEventListener(
+  'webglcontextlost',
+  (e) => {
+    if (leaving || e.target !== canvas) return
+    e.preventDefault()
+    restoring = true
     clearTimeout(noticeTimer)
-    graphicsNotice.textContent = 'Graphics restored · Performance mode'
-    noticeTimer = window.setTimeout(() => (graphicsNotice.textContent = ''), 3500)
-  }),
+    graphicsNotice.textContent = 'Restoring graphics…'
+    const automatic = performance.now() - lastReplacement > 30000
+    noticeTimer = window.setTimeout(automatic ? replaceGraphics : offerGraphicsRetry, 3500)
+    if (mode === 'play') show('pause')
+    view?.recover()
+  },
+  true,
+)
+// Capture handles a replacement canvas too. Wait one frame for Three to
+// rebuild its state before repainting the paused scene.
+document.addEventListener(
+  'webglcontextrestored',
+  (e) => {
+    if (e.target === canvas) requestAnimationFrame(graphicsReady)
+  },
+  true,
 )
 function render(elapsed: number) {
   if (!game || !view) return
@@ -628,19 +848,10 @@ void Promise.all([
   document.fonts.load('900 120px "Barlow Condensed"'),
   document.fonts.load('800 120px "Barlow Condensed"'),
   document.fonts.load('500 12px "IBM Plex Mono"'),
-]).then(() => {
-  // Keep touch menus independent of WebGL. Rotating the device or browsing
-  // the catalog shouldn't resize a full 3D canvas behind the title screen.
-  if (!controls.touch && 'requestIdleCallback' in window)
-    requestIdleCallback(
-      () => {
-        if (!view && mode === 'home') graphics()?.prepare()
-      },
-      { timeout: 1400 },
-    )
-})
+])
 if (__TEST__)
   Object.assign(window, {
     inspectGame: () => ({ game, mode, prefs, best, view, controls, hud, sound, career, club }),
+    previewTools: { start, head, lane, slope, ride, helicopter },
     frame: render,
   })

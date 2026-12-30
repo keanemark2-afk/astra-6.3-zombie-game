@@ -1,0 +1,978 @@
+.club .work-open {
+  min-height: clamp(30px, 4.6vh, 58px);
+  margin-bottom: 1vh;
+  padding: 0 0.72em;
+  background: #124148;
+  border: 1px solid #49e6ce7a;
+  color: var(--teal);
+  font-size: 0.92em;
+  gap: 0.5em;
+}
+.work-open small {
+  margin-left: auto;
+  color: #b7e7e5;
+}
+.work-open svg {
+  height: 1.1em;
+  width: 1.1em;
+}
+.club .work-open:hover {
+  background: #156066;
+}
+.club.garage:not(.tuning) aside {
+  padding-block: min(1.5vh, var(--gap));
+}
+.club.garage:not(.tuning) aside h2 {
+  margin-bottom: 1.1vh;
+}
+.club.garage:not(.tuning) .kits strong b {
+  width: auto;
+  height: auto;
+  background: none;
+  transform: none;
+  color: var(--teal);
+  font: 500 0.76em/1 var(--mono);
+}
+.club.garage:not(.tuning) .kits button {
+  padding-block: 0.58vh;
+}
+.club.tuning {
+  --right: clamp(430px, 40vw, 770px);
+  --space: clamp(6px, 1.04vh, 16px);
+  --mint: #7cf4dc;
+}
+.club.tuning aside {
+  padding: 1.7vh 1.55vw 1.2vh;
+  top: 12.3vh;
+  bottom: 20.2vh;
+  justify-content: space-between;
+  gap: var(--space);
+}
+.work-heading,
+.work-detail > div,
+.work-ratio,
+.work-level {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.work-heading {
+  gap: 8px;
+}
+.club .work-heading h2 {
+  margin: 0.36vh 0 0;
+  font-size: clamp(25px, 4.35vh, 60px);
+}
+.work-heading button {
+  padding: 0.63em 1em;
+  background: #213448;
+  font-size: 0.78em;
+  gap: 0.4em;
+}
+.work-heading button svg {
+  width: 1em;
+  height: 1em;
+}
+.work-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: calc(var(--space) * 0.7);
+}
+.work-grid button {
+  justify-content: flex-start;
+  background: #1b3043;
+  text-align: left;
+  padding: 0.46em 0.55em;
+  min-height: 6.15vh;
+  gap: 0.48em;
+  font-size: clamp(14px, min(2vh, 1.35vw), 24px);
+  border: 1px solid #8cbeca22;
+}
+.work-grid button svg {
+  color: #90b2c7;
+  width: 1.62em;
+  height: 1.62em;
+  flex-shrink: 0;
+}
+.club .work-grid small {
+  display: block;
+  color: #b2c7d6;
+  font-size: 0.71em;
+  margin-top: 0.31em;
+}
+.work-grid [aria-pressed='true'] {
+  background: #113f47;
+  border-color: var(--teal);
+  box-shadow: inset 3px 0 var(--teal);
+}
+.work-grid [aria-pressed='true'] svg,
+.club .work-grid [aria-pressed='true'] small {
+  color: var(--mint);
+}
+.work-ratio {
+  gap: 0.25em;
+  border-bottom: 1px solid #aecdea33;
+  padding-bottom: var(--space);
+}
+.work-ratio span {
+  font-size: 0.79em;
+  min-width: 26%;
+}
+.work-ratio button,
+.work-level button {
+  background: #23394c;
+  color: #d5e9ee;
+  font-size: 0.78em;
+  flex: 1;
+  min-height: 4.4vh;
+}
+.work-ratio button[aria-pressed='true'] {
+  background: var(--teal);
+  color: #091929;
+}
+.work-ratio button[aria-pressed='false']:hover,
+.work-heading button:hover,
+.work-level button:enabled:hover,
+.work-grid button:hover {
+  background: #255469;
+}
+.work-detail strong {
+  font-size: 1.15em;
+  font-style: italic;
+  font-weight: 900;
+}
+.club .work-detail small {
+  color: var(--mint);
+}
+.work-detail p {
+  font: 500 clamp(11px, 1.63vh, 21px)/1.2 var(--mono);
+  color: #c4d6e1;
+  text-transform: none;
+  margin: 0.54vh 0 0.12vh;
+}
+.work-level {
+  gap: 0.32em;
+}
+.work-level output {
+  flex: 1.35;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 1.07em;
+  color: var(--amber);
+  font-weight: 900;
+}
+.work-level button {
+  min-height: 4.7vh;
+}
+.work-level [data-action='club-step'] {
+  flex: 0.7;
+  font: 500 1.18em/1 var(--mono);
+}
+.club .work-hint {
+  text-align: center;
+  text-transform: none;
+  color: var(--amber);
+  font-size: clamp(10px, 1.43vh, 17px);
+}
+.work-stats {
+  position: absolute;
+  bottom: 5.1vh;
+  left: 3.5vw;
+  right: 3.5vw;
+  height: 12.45vh;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: linear-gradient(120deg, #162c40f5, #081623fa);
+  border-top: 2px solid #406475;
+}
+.work-stats div {
+  align-self: center;
+  padding: 0.15em 1.8vw;
+  border-left: 1px solid #a6cdde32;
+}
+.work-stats div:first-child {
+  border: none;
+}
+.club .work-stats small {
+  color: #abc9d8;
+  letter-spacing: 0.06em;
+}
+.work-stats strong {
+  display: flex;
+  align-items: center;
+  gap: 0.26em;
+  margin-top: 0.17em;
+  font: italic 900 min(2.68vw, 4.52vh)/1 var(--sans);
+}
+.work-stats svg {
+  width: 0.63em;
+  height: 0.63em;
+  color: #87aabd;
+}
+.work-stats em {
+  font: 500 0.43em/1 var(--mono);
+  color: #b2c8d7;
+}
+.better {
+  color: var(--mint);
+}
+.worse {
+  color: var(--amber);
+}
+@media (orientation: landscape) and (max-width: 1120px) {
+  .club.tuning {
+    --right: 44vw;
+  }
+  .club.tuning .club-setup {
+    width: 36vw;
+  }
+  .club.tuning .club-orbit {
+    display: none;
+  }
+}
+@media (orientation: landscape) and (max-height: 630px) {
+  .club.tuning {
+    --space: 4px;
+    --right: 46vw;
+    font-size: clamp(13px, 3vh, 16px);
+  }
+  .club.tuning aside {
+    top: 11vh;
+    bottom: 19vh;
+    padding: 0.8vh 1vw;
+  }
+  .club .work-heading h2 {
+    font-size: 5vh;
+  }
+  .work-heading div {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    flex-direction: row-reverse;
+  }
+  .work-grid button {
+    font-size: clamp(11px, 2.55vh, 15px);
+    padding: 0.3em 0.49em;
+  }
+  .club .work-grid small {
+    margin-top: 0.13em;
+  }
+  .work-ratio button,
+  .work-level button {
+    min-height: 5.4vh;
+  }
+  .work-detail p {
+    font-size: 10px;
+  }
+  .club.tuning .club-setup {
+    width: 39vw;
+  }
+  .club.tuning .club-orbit {
+    display: none;
+  }
+  .club .work-open {
+    min-height: 6vh;
+  }
+  .club .work-hint {
+    font-size: 9px;
+  }
+}
+@media (orientation: portrait) {
+  .club.tuning {
+    --space: 0.56vh;
+  }
+  .club.garage.tuning .club-view {
+    left: max(5vw, 50vw - 21vh);
+    right: max(5vw, 50vw - 21vh);
+    bottom: 71.4vh;
+  }
+  .club.tuning .club-setup {
+    bottom: 67vh;
+  }
+  .club.tuning aside {
+    top: 34vh;
+    bottom: 20.2vh;
+    padding: 0.65vh 2.4vw;
+  }
+  .club .work-heading h2 {
+    font-size: clamp(20px, 3.17vh, 36px);
+  }
+  .work-heading button {
+    font-size: 0.89em;
+    padding: 0.76em;
+  }
+  .club .work-grid button {
+    min-height: 5vh;
+    padding: 0.19em 0.35em;
+    gap: 0.31em;
+    font-size: clamp(11px, min(3.36vw, 1.98vh), 22px);
+  }
+  .work-grid button svg {
+    width: 1.4em;
+    height: 1.4em;
+  }
+  .work-ratio button,
+  .work-level button {
+    min-height: 4vh;
+  }
+  .work-ratio,
+  .work-detail {
+    font-size: 0.93em;
+  }
+  .work-detail p {
+    font-size: clamp(10px, 2.8vw, 16px);
+  }
+  .work-stats {
+    grid-template-columns: repeat(2, 1fr);
+    bottom: 4.6vh;
+    height: 14.5vh;
+  }
+  .work-stats strong {
+    font-size: min(6.4vw, 3.45vh);
+  }
+  .club .work-stats small {
+    font-size: clamp(9px, 2.45vw, 15px);
+  }
+  .work-stats div {
+    padding: 0.05em 2.6vw;
+  }
+  .club.garage:not(.tuning) .kits button {
+    padding-block: 0.37vh;
+  }
+  .club .work-open {
+    min-height: 4vh;
+  }
+}
+@media (orientation: portrait) and (max-height: 720px) {
+  .club.tuning {
+    --space: 0.39vh;
+  }
+  .club.garage.tuning .club-view {
+    left: max(5vw, 50vw - 19.3vh);
+    right: max(5vw, 50vw - 19.3vh);
+    bottom: 73.4vh;
+  }
+  .club.tuning .club-setup {
+    bottom: 68.7vh;
+  }
+  .club.tuning aside {
+    top: 32.3vh;
+  }
+  .club.tuning .club-tip {
+    font-size: 9px;
+  }
+  .club .work-heading h2 {
+    font-size: 3.1vh;
+  }
+  .work-detail strong {
+    font-size: 1.04em;
+  }
+  .club .work-hint {
+    font-size: 9px;
+  }
+}
+.club .track-link {
+  pointer-events: auto;
+  color: var(--amber);
+  border-color: currentColor;
+  font: italic 900 clamp(14px, 2.45vh, 29px)/1 var(--sans);
+  letter-spacing: 0;
+  gap: 0.55em;
+}
+.club .track-link:hover {
+  background: #49352b;
+}
+.bench-header > div,
+.bench-ops,
+.dial-row,
+.bench-row {
+  display: flex;
+  gap: 0.3em;
+  align-items: stretch;
+}
+.bench-header > div {
+  margin-top: 0.37vh;
+}
+.bench-header button,
+.bench-ops button,
+.reset-dials,
+.dial-row button {
+  flex: 1;
+  background: #1d3449;
+  color: #d8e7ed;
+  min-height: 4.2vh;
+  font-size: 0.81em;
+  white-space: nowrap;
+}
+.bench-header button:last-child {
+  gap: 0.21em;
+  margin-left: 0.38em;
+}
+.bench-header button:last-child svg {
+  width: 1em;
+}
+.bench-header button[aria-pressed='true'],
+.bench-header button:hover,
+.bench-section button:not(.club-go):enabled:hover {
+  background: var(--teal);
+  color: #091d2b;
+}
+.bench-section {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: var(--space);
+}
+.bench-section p,
+.bench-section small {
+  font: 500 clamp(11px, 1.59vh, 20px)/1.36 var(--mono);
+  text-transform: none;
+  margin: 0;
+  color: #bccee1;
+}
+.club .bench-row {
+  flex: 1;
+  padding: 0.53em 0.67em;
+  background: #162d41;
+  border: 1px solid #2b445c;
+  gap: 0.68em;
+  text-align: left;
+  justify-content: flex-start;
+  align-items: center;
+}
+.club .bench-row[aria-pressed='true'] {
+  border-color: var(--teal);
+  color: var(--mint);
+  background: #205161;
+  box-shadow: inset 4px 0 0 var(--teal);
+}
+.bench-row svg {
+  width: 1.49em;
+  height: 1.49em;
+  flex-shrink: 0;
+}
+.bench-row span {
+  flex: 1;
+}
+.bench-section .bench-row small,
+.dial-row small {
+  display: block;
+  margin-top: 0.17em;
+  font-size: 0.64em;
+}
+.club .bench-section .bench-row:hover small {
+  color: inherit;
+}
+.bench-row b {
+  color: var(--amber);
+  font-size: 0.77em;
+}
+.bench-row:hover b {
+  color: inherit;
+}
+.bench-ops .club-go {
+  flex: 2.2;
+}
+.dial-row {
+  align-items: center;
+  gap: 1vw;
+  font-size: 0.9em;
+}
+.dial-row > div {
+  width: 38%;
+}
+.dial-row button {
+  font-size: 1.22em;
+  min-height: 5vh;
+}
+.dial-row span {
+  flex: 3;
+  display: block;
+  text-align: center;
+  font: 500 0.94em var(--mono);
+  color: var(--amber);
+}
+.dial-row i {
+  display: block;
+  position: relative;
+  background: #32485d;
+  height: 4px;
+  margin: 0.7vh 0;
+}
+.dial-row i:before {
+  content: '';
+  position: absolute;
+  width: 4px;
+  height: 12px;
+  top: -4px;
+  left: var(--pos);
+  background: var(--teal);
+}
+.club button.reset-dials {
+  flex: 0 0 5vh;
+}
+#screen .garage-link.strip-link {
+  color: #fff0d7;
+  border-color: #ff602f;
+}
+#touch.driving.strip-run :is(.jump, .horn, .arsenal) {
+  display: none;
+}
+#touch.driving.strip-run .reload {
+  display: grid;
+  right: 29%;
+  bottom: 7%;
+  font-size: 13px;
+}
+#touch.driving.strip-run .reload::after {
+  content: 'RESET';
+}
+#touch.driving.strip-run .reload svg {
+  display: none;
+}
+@media (orientation: portrait) {
+  .bench-header > div {
+    gap: 0.22em;
+  }
+  .bench-header button {
+    font-size: min(3.3vw, 1.85vh);
+    min-height: 3.95vh;
+  }
+  .bench-header button:last-child svg {
+    display: none;
+  }
+  .bench-section p {
+    font-size: clamp(9px, 2.8vw, 14px);
+  }
+  .club .bench-row {
+    padding: 0.36em 0.56em;
+    font-size: 0.92em;
+  }
+  .bench-row b {
+    font-size: 0.74em;
+  }
+  .club .track-link {
+    top: 8.2vh;
+    padding: 0.46em 0.66em;
+    font-size: min(3.3vw, 1.9vh);
+  }
+  #screen .club-shortcuts {
+    gap: 4px;
+  }
+  #screen .club-shortcuts .garage-link {
+    font-size: clamp(10px, 3.1vw, 16px);
+  }
+  #touch.driving.strip-run .reload {
+    right: 50%;
+    bottom: 9%;
+  }
+}
+@media (orientation: landscape) and (max-height: 630px) {
+  .bench-header {
+    display: flex;
+    align-items: center;
+    gap: 1em;
+  }
+  .bench-header .eyeline {
+    display: none;
+  }
+  .bench-header > div {
+    width: 100%;
+  }
+  .bench-header button {
+    min-height: 6vh;
+  }
+  .club .bench-row {
+    padding: 0.31em 0.57em;
+  }
+  .bench-section p {
+    font-size: 10px;
+  }
+  .club .track-link {
+    font-size: 3.3vh;
+  }
+}
+#touch :is(.handbrake, .fists) {
+  display: none;
+}
+#touch:not(.driving) .camera,
+#touch:not(.driving):not(.locked) .fists,
+#touch.armed-car .handbrake {
+  display: grid;
+  font:
+    900 14px 'Barlow Condensed',
+    sans-serif;
+  width: 43px;
+  height: 43px;
+  top: 2%;
+  right: 29%;
+  border-color: #83fce4;
+  background: #0b253dcc;
+}
+#touch:not(.driving) .camera {
+  right: 36%;
+}
+#touch:not(.driving) .camera::after {
+  content: 'CAM';
+}
+#touch:not(.driving) .camera .ico,
+#touch :is(.handbrake, .fists) .ico,
+#touch:is(.armed-car, .brawl) .fire .ico,
+#touch.brawl .zoom .ico {
+  display: none;
+}
+#touch:not(.driving) .fists::after {
+  content: 'FISTS';
+}
+#touch.brawl .fists::after {
+  content: 'GUN';
+}
+#touch.brawl :is(.zoom, .fire)::after,
+#touch.armed-car .fire::after {
+  font:
+    900 14px 'Barlow Condensed',
+    sans-serif;
+}
+#touch.brawl .zoom::after {
+  content: 'KICK';
+}
+#touch.brawl .fire::after {
+  content: 'PUNCH';
+}
+#touch.armed-car .handbrake {
+  top: auto;
+  bottom: 6%;
+  right: 5%;
+}
+#touch.armed-car .handbrake::after {
+  content: 'BRAKE';
+}
+#touch.driving.armed-car .fire::after {
+  content: 'FIRE';
+}
+#touch.driving.armed-car .handbrake {
+  right: 1.5%;
+  bottom: 18%;
+}
+@media (orientation: portrait) {
+  #touch.driving.armed-car .handbrake {
+    right: 6%;
+    bottom: 14%;
+  }
+  #screen .club-shortcuts {
+    top: 1.5vh;
+    left: 3vw;
+    right: 30%;
+    gap: 3px;
+  }
+  #screen .club-shortcuts .garage-link {
+    font-size: min(2.88vw, 17px);
+    padding: 0.7em 0.48em;
+    border-left-width: 2px;
+  }
+  #screen .club-shortcuts .garage-link .ico {
+    display: none;
+  }
+}
+#touch.driving.strip-run:not(.racing) .pause {
+  left: 5%;
+  top: 4%;
+}
+#touch.driving.strip-run:not(.racing) .club-open {
+  left: auto;
+  right: 5%;
+  top: 4%;
+}
+@media (orientation: portrait) {
+  #touch.driving.strip-run:not(.racing) :is(.pause, .club-open) {
+    top: 10%;
+  }
+}
+#touch:not(.driving):not(.racing) .camera {
+  display: grid;
+}
+#touch:not(.driving).brawl .fire::after {
+  font-size: 15px;
+}
+#touch.driving.strip-run .reload {
+  right: 30%;
+}
+#touch.driving.armed-car:not(.sprint-race) .reload {
+  display: grid;
+  right: 29%;
+  bottom: 7%;
+  font:
+    900 13px 'Barlow Condensed',
+    sans-serif;
+}
+#touch.driving.armed-car .reload svg {
+  display: none;
+}
+#touch.driving.armed-car .reload::after {
+  content: 'U-TURN';
+}
+@media (orientation: portrait) {
+  #touch:not(.driving) .camera,
+  #touch:not(.driving):not(.locked) .fists {
+    top: 8%;
+    right: 22%;
+    width: 37px;
+    height: 37px;
+    font-size: 12px;
+  }
+  #touch:not(.driving):not(.locked) .fists {
+    right: 9%;
+  }
+  #touch.driving.armed-car:not(.sprint-race) .reload {
+    right: 50%;
+    bottom: 9%;
+  }
+  #touch.strip-run .pause {
+    left: 8%;
+    top: 10%;
+  }
+  #touch.strip-run .club-open {
+    left: 80%;
+    top: 10%;
+  }
+}
+#screen .garage-link.death-link {
+  color: #fff2dc;
+  border-color: #ffb656;
+  background: #b62b1d;
+}
+#screen .garage-link.death-link:hover {
+  background: #e84420;
+}
+.club .bench-row[data-action='club-course'][data-index='3'] {
+  color: #ffac80;
+  border-color: #e86740;
+}
+.club .bench-row[data-action='club-course'][data-index='3'][aria-pressed='true'] {
+  background: #732f25;
+  color: #fff0d0;
+  box-shadow: inset 4px 0 #ffb653;
+}
+.club .courses .bench-row {
+  padding-block: 0.44em;
+}
+.club .bench-ops {
+  font-size: 0.9em;
+}
+#touch.driving.multi-gun .switch {
+  display: grid;
+  right: 29%;
+  bottom: 42%;
+  border-color: #ffb552;
+  background: #542e15d6;
+  font:
+    900 14px 'Barlow Condensed',
+    sans-serif;
+}
+#touch.driving.multi-gun .switch svg {
+  display: none;
+}
+#touch.driving.multi-gun .switch::after {
+  content: 'SWAP';
+}
+#touch.driving.strip-run.death-run .reload::after {
+  content: 'RESET';
+}
+@media (orientation: portrait) {
+  #screen .club-shortcuts .garage-link.death-link {
+    position: absolute;
+    top: calc(100% + 5px);
+    left: 0;
+    padding-inline: 1.25em;
+  }
+  #touch.driving.multi-gun .switch {
+    right: 29%;
+    bottom: 41%;
+  }
+  #touch.driving.strip-run.death-run .reload {
+    right: 76%;
+    bottom: 9%;
+  }
+  #touch.driving.death-run .camera {
+    right: 18%;
+    bottom: 13%;
+  }
+  #touch.driving.death-run .handbrake {
+    right: 3%;
+    bottom: 13%;
+  }
+  .club .courses .bench-row {
+    padding-block: 0.17em;
+  }
+  .club .bench-ops .club-go {
+    font-size: 1em;
+  }
+}
+@media (orientation: landscape) and (max-height: 630px) {
+  .club .courses .bench-row {
+    padding-block: 0.12em;
+  }
+  #touch.driving.multi-gun .switch {
+    right: 31%;
+    bottom: 41%;
+  }
+  #screen .club-shortcuts .garage-link {
+    font-size: min(1.75vw, 15px);
+  }
+}
+
+/* The route cards are small renders of the actual road. The complete atlas
+   travels with the offline game and all thumbnails share one image. */
+.scenery-row,
+.scenery-title {
+  display: flex;
+  align-items: stretch;
+  gap: 0.36em;
+}
+.club .scenery-row button,
+.club .scenery-title button {
+  color: var(--mint);
+  background: #203c50;
+  border: 1px solid #305368;
+  padding: 0 0.7em;
+  min-height: clamp(32px, 5.5vh, 70px);
+  gap: 0.56em;
+  font-size: 0.8em;
+}
+.club .scenery-row button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+  padding: 0.08em 0.39em 0.08em 0.1em;
+}
+.scenery-row button:first-child svg {
+  margin-left: auto;
+}
+.scenery-row svg {
+  width: 1.32em;
+  height: 1.32em;
+}
+.scenery-row strong {
+  color: #fff2dc;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.scenery-row button:hover :is(small, strong) {
+  color: inherit;
+}
+.scenery-shot {
+  position: relative;
+  display: block;
+  background-image: url('../art/routes.webp');
+  background-repeat: no-repeat;
+  background-size: 300% 400%;
+  width: 100%;
+  height: 100%;
+}
+.scenery-row .scenery-shot {
+  width: clamp(46px, 8.1vh, 134px);
+  aspect-ratio: 2/1;
+  height: auto;
+}
+.scenery-gallery {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.36em;
+  min-height: 0;
+}
+.scenery-title {
+  align-items: center;
+}
+.scenery-title b {
+  margin-right: auto;
+  color: var(--mint);
+  text-transform: uppercase;
+  font-style: italic;
+}
+.club .scenery-title button {
+  min-height: clamp(28px, 3.56vh, 60px);
+  font-size: 0.73em;
+}
+.scenery-places {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(41px, 1fr));
+  gap: 0.28em;
+}
+.club .scenery-places button {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  color: white;
+  background: #152c41;
+  border: 1px solid #375267;
+  padding: 0;
+}
+.scenery-places span {
+  position: absolute;
+  inset: auto 0 0;
+  text-align: left;
+  padding: 1em 0.42em 0.31em;
+  font:
+    italic 900 clamp(11px, min(1.3vw, 1.97vh), 26px)/1.23 'Barlow Condensed',
+    sans-serif;
+  background: linear-gradient(transparent, #081525ee 63%);
+  text-shadow: 0 1px 4px #020916;
+}
+.club .scenery-title button:hover {
+  background: var(--teal);
+  color: #0a1523;
+}
+.club .scenery-places button:is(:hover, :focus-visible, [aria-pressed='true']) {
+  outline: 2px solid var(--teal);
+  outline-offset: -2px;
+  border-color: var(--teal);
+}
+.scenery-places button:is(:hover, :focus-visible, [aria-pressed='true']) span {
+  color: var(--mint);
+}
+.scenery-places button[aria-pressed='true']:after {
+  position: absolute;
+  top: 0;
+  right: 0;
+  content: '✓';
+  background: var(--teal);
+  color: #071826;
+  padding: 0.03em 0.34em;
+  font-size: 0.8em;
+}
+@media (orientation: portrait) {
+  .club .scenery-row button {
+    font-size: clamp(12px, 3.6vw, 18px);
+    gap: 0.31em;
+    padding-inline: 0.42em;
+  }
+  .club .scenery-row small {
+    font-size: clamp(9px, 2.34vw, 14px);
+  }
+  .scenery-row .scenery-shot {
+    width: clamp(39px, 13.4vw, 64px);
+  }
+  .scenery-places span {
+    font-size: clamp(11px, 3.35vw, 18px);
+  }
+}
+@media (orientation: landscape) and (max-height: 630px) {
+  .club .scenery-row button {
+    min-height: 26px;
+    gap: 0.49em;
+  }
+  .scenery-row .scenery-shot {
+    width: 46px;
+  }
+  .club .scenery-row small {
+    font-size: 10px;
+  }
+  .scenery-gallery,
+  .scenery-places {
+    gap: 3px;
+  }
+}

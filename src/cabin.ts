@@ -2,7 +2,7 @@ import * as T from 'three'
 import { bodyColor } from './collection'
 import type { Car } from './driving'
 import { matte, metal, neon, paint, panel, Shapes } from './geometry'
-import { clamp, TAU } from './math'
+import { TAU } from './math'
 
 const trim = 0x192231,
   leather = 0x171d28,
@@ -90,7 +90,7 @@ export class Cabin {
   private needles: T.Group[] = []
   private accent = neon.clone()
   private mirror = new Mirror(this.scene)
-  private scales = new Map<number, T.Texture>()
+  private dial = 240
   private speedGauge!: T.MeshBasicMaterial
   private gears = new Map<number, T.Texture>()
   private gear: T.MeshBasicMaterial
@@ -122,7 +122,6 @@ export class Cabin {
       const texture = gauge(side < 0)
       const face = panel(this.cluster, texture, x, -0.244, -0.779, 0.151, 0.151, 0, true)
       if (side > 0) {
-        this.scales.set(240, texture)
         this.speedGauge = face.material
       }
       const hand = new T.Group()
@@ -190,10 +189,16 @@ export class Cabin {
     this.cluster.scale.x = Math.min(1, Math.max(0.8, aspect * 1.32))
     this.wheel.rotation.z = -car.steer * 1.15
     this.needles[0].rotation.z = 2.356 - (0.1 + 0.84 * car.revs) * 4.712
-    const limit = clamp(Math.ceil((car.spec.speed * 1.9 * 1.28 * 3.6) / 80) * 80, 240, 480)
-    if (!this.scales.has(limit)) this.scales.set(limit, gauge(false, limit))
-    this.speedGauge.map = this.scales.get(limit)!
-    this.needles[1].rotation.z = 2.356 - clamp((Math.abs(car.speed) * 3.6) / limit, 0, 1) * 4.712
+    const kmh = Math.abs(car.speed) * 3.6
+    const base = Math.max(240, Math.ceil((car.spec.speed * 1.9 * 1.28 * 3.6) / 80) * 80)
+    // Expand the dial as the car outruns the markings. Hysteresis keeps the
+    // gauge steady around a division and only one face is kept in memory.
+    if (this.dial < base || kmh > this.dial || (this.dial > base && kmh < this.dial - 135)) {
+      this.dial = Math.max(base, Math.ceil((kmh + 40) / 80) * 80)
+      this.speedGauge.map?.dispose()
+      this.speedGauge.map = gauge(false, this.dial)
+    }
+    this.needles[1].rotation.z = 2.356 - (kmh / this.dial) * 4.712
     this.gear.map = this.gears.get(Math.abs(car.speed) < 0.2 ? 0 : car.gear)!
     for (let i = 0; i < 11; i++) {
       const on = car.revs * 11 > i + 0.15

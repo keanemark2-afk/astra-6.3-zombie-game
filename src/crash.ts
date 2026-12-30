@@ -164,7 +164,8 @@ export function collide(car: Car, vx: number, vz: number, hit: Collision, allow:
   }
   // Rubbing paint costs speed gradually. An oblique hit retains momentum
   // along the wall so the car can slide clear instead of sticking to it.
-  const drag = clamp(tangent, -0.034 - impulse * 0.065, 0.034 + impulse * 0.065) / a
+  const friction = 0.034 + impulse * (other || scrape ? 0.065 : 0.22)
+  const drag = clamp(tangent, -friction, friction) / a
   const reaction = other && !crash ? closing : impulse / a
   return { vx: vx + nx * reaction + nz * drag, vz: vz + nz * reaction - nx * drag, crash }
 }

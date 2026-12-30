@@ -63,6 +63,7 @@ export class Controller {
   private enter = false
   private dash = false
   private reload = false
+  private decoy = false
   private mode?: Mode
   constructor(
     private prefs: Options,
@@ -83,7 +84,7 @@ export class Controller {
     this.changed()
   }
   reset() {
-    this.sprint = this.enter = this.dash = this.reload = false
+    this.sprint = this.enter = this.dash = this.reload = this.decoy = false
     this.mode = undefined
   }
   private focus(mode: Mode) {
@@ -101,13 +102,18 @@ export class Controller {
     if (!items.length) return
     const focused = items.findIndex((el) => el === document.activeElement)
     const selected =
-      mode === 'arsenal' || mode === 'garage' ? items.findIndex((el) => el.ariaPressed === 'true') : 0
+      mode === 'challenges'
+        ? items.findIndex((el) => el.dataset.action === 'mission')
+        : mode === 'arsenal' || mode === 'garage'
+          ? items.findIndex((el) => el.ariaPressed === 'true')
+          : 0
     const index = focused >= 0 ? focused : Math.max(0, selected)
     items[index].focus()
     return { items, index, current: items[index] }
   }
   private menu(mode: Mode, dx: number, dy: number, ok: boolean, back: boolean) {
     if (back) {
+      if (mode === 'challenges') this.act('home')
       if (mode === 'garage') this.act('club-return')
       if (mode === 'draft') this.act('break')
       if (mode === 'pause') this.act('resume')
@@ -179,13 +185,15 @@ export class Controller {
         this.act('pause')
         return
       }
-      if (press(VIEW) || press(UP) || press(DOWN)) {
+      this.decoy ||= press(DOWN)
+      if (press(VIEW)) this.act('camera')
+      if (press(UP)) {
         this.act('arsenal')
         return
       }
       if (press(R3)) this.act('ready')
       if (press(Y)) this.act('previous')
-      if (press(LEFT)) this.act('melee')
+      if (press(LEFT)) this.act(buttons[LT] ? 'fists' : 'melee')
       if (press(LB)) this.act('back')
       if (press(RB)) this.act('next')
       this.enter ||= press(RIGHT)
@@ -198,8 +206,14 @@ export class Controller {
     if (transition) this.focus(mode)
     if (mode === 'garage' && press(Y)) {
       document
-        .querySelector<HTMLButtonElement>('.club button.club-go:enabled:not([data-action=club-buy])')
+        .querySelector<HTMLButtonElement>(
+          '.club button.club-go:enabled:not([data-action=club-buy], [data-action=club-install])',
+        )
         ?.click()
+      return
+    }
+    if (mode === 'challenges' && (press(RB) || press(LB))) {
+      this.act(press(RB) ? 'ride-next' : 'ride-prev')
       return
     }
     if (mode === 'garage' && (press(RB) || press(LB))) {
@@ -238,19 +252,25 @@ export class Controller {
     if (g.vehicle) {
       if (Math.abs(this.throttle) > 0.05) cmd.forward = this.throttle
       cmd.brake ||= this.held[B]
+      if (g.vehicle.tune.mount) cmd.fire ||= this.held[RB]
       cmd.aim ||= this.held[X]
       cmd.boost ||= this.held[A]
       cmd.horn ||= this.held[L3]
       this.dash = false
     } else {
+      cmd.horn ||= this.decoy
       cmd.sprint ||= this.sprint || this.held[B]
       cmd.fire ||= this.held[RT]
       cmd.aim ||= this.held[LT]
       cmd.reload ||= this.reload
     }
     if (this.enter && (g.vehicle || g.nearbyCar)) cmd.interact = true
-    if (this.dash && (g.nearbyCase || g.terminal)) cmd.interact = true
+    if (
+      this.dash &&
+      (g.nearbyCase || g.terminal || g.extortionTarget(cmd.aim) || (!g.nearbyCar && !g.route && g.neighbour))
+    )
+      cmd.interact = true
     else cmd.dash ||= this.dash
-    this.enter = this.dash = this.reload = false
+    this.enter = this.dash = this.reload = this.decoy = false
   }
 }

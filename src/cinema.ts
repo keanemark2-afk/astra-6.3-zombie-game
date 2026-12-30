@@ -40,21 +40,31 @@ function star(s: Shapes, x: number, y: number, z: number, radius: number) {
   }
 }
 export function ticketBooth(group: T.Group, s: Shapes, t: Shapes) {
-  s.shell(0, 0.57, 0, 4.25, 1.14, 4.13, 0.07, 0xd94431)
+  for (const k of [-1, 1]) {
+    s.box(k * 2.03, 1.5, 0, 0.2, 3, 4.14, iron)
+    for (const end of [-1, 1]) {
+      s.box(k * 1.64, 1.5, end * 1.97, 0.98, 3, 0.2, 0xd94431)
+      t.box(k * 1.15, 1.5, end * 2.06, 0.074, 3, 0.12, amber)
+    }
+    t.box(k * 1.91, 1.8, 0, 0.05, 1.23, 2, 0x277590)
+    for (let j = 0; j < 4; j++) t.box(k * 1.875, 1.49 + j * 0.19, 0, 0.04, 0.066, 1.48, amber)
+  }
   s.shell(0, 3.3, 0, 4.62, 0.51, 4.52, 0.087, 0x812431)
-  s.box(0, 1.186, 0, 4.56, 0.113, 4.45, 0xedbe74)
-  s.box(0, 2.01, 0, 4.05, 1.98, 4.03, 0x172436)
+  t.box(0, 3, 0, 1, 0.08, 1, amber)
   t.box(0, 3.46, 0, 4.69, 0.065, 4.59, magenta)
   t.box(0, 3.22, 0, 4.69, 0.074, 4.59, amber)
   const sign = neonSign('TICKETS', '#ff8a19', 680)
   for (let j = 0; j < 4; j++) {
     const a = (TAU * j) / 4
     s.at(0, 0, 0, a, () => {
-      for (let i = -4; i <= 4; i++) s.box(0.45 * i, 0.58, 2.08, 0.198, 1.1, 0.044, 0xeacf9f)
-      for (let i = -1; i <= 1; i++) s.box(2.071 * i, 2.16, 2, 0.107, 1.877, 0.201, 0xac7967)
-      s.box(0, 1.76, 2.068, 4.03, 0.112, 0.098, 0x6b4951)
-      for (const x of [-1, 1])
-        for (const k of [-1, 1]) s.box(x, 1.98 + k * 0.32, 2.137, 2.14, 0.207, 0.061, 0x91614c, 0, 0, k * 0.38)
+      if (j % 2) {
+        for (let i = -4; i <= 4; i++) s.box(0.45 * i, 0.58, 2.08, 0.198, 1.1, 0.044, 0xeacf9f)
+        for (let i = -1; i <= 1; i++) s.box(2.071 * i, 2.16, 2, 0.107, 1.877, 0.201, 0xac7967)
+        s.box(0, 1.76, 2.068, 4.03, 0.112, 0.098, 0x6b4951)
+        for (const x of [-1, 1])
+          for (const k of [-1, 1])
+            s.box(x, 1.98 + k * 0.32, 2.137, 2.14, 0.207, 0.061, 0x91614c, 0, 0, k * 0.38)
+      }
       s.box(0, 2.78, 2.129, 2.8, 0.722, 0.053, iron)
     })
     panel(group, sign, Math.sin(a) * 2.17, 2.78, Math.cos(a) * 2.17, 2.74, 0.766, a, true)
@@ -117,8 +127,8 @@ function carnival(scene: T.Scene, s: Shapes) {
   ride.position.set(-40, 13, -28)
   ride.rotation.y = 1
   scene.add(ride)
-  const wheel = new Shapes(),
-    lights = new Shapes()
+  const wheel = Shapes.scenery(),
+    lights = Shapes.scenery()
   const pt = (a: number, r: number, z = 0): XYZ => [r * Math.sin(a), r * Math.cos(a), z]
   const count = 24
   for (let k = 0; k < count; k++) {
@@ -210,8 +220,8 @@ function service(scene: T.Scene, s: Shapes, t: Shapes, side: number) {
   glow(scene, [x - side * 1.44, 3.27, z], side > 0 ? magenta : ice, 10, 0.35, 3.12)
 }
 export function driveIn(scene: T.Scene) {
-  const s = new Shapes(),
-    t = new Shapes(),
+  const s = Shapes.scenery(),
+    t = Shapes.scenery(),
     rand = rng(3226)
   const film = movieScreen(scene, s, t)
   const ride = carnival(scene, s)
@@ -222,7 +232,27 @@ export function driveIn(scene: T.Scene) {
       fence(s, t, side < 0 ? WEST.edge - 0.46 : 23.46, 12.17 * end, -side * Math.PI * 0.5, 14.6, rand)
     service(scene, s, t, side)
   }
-  s.box(0, 3.32, 21.73, 10.31, 6.68, 5, 0x3a2839)
+  s.box(0, 4.84, 21.73, 10.31, 3.68, 5, 0x3a2839)
+  for (const k of [-1, 1]) {
+    s.box(k * 5.055, 1.5, 21.73, 0.2, 3, 5, iron)
+    for (const end of [-1, 1]) {
+      s.box(k * 3.1525, 1.5, 21.73 + end * 2.4, 4.005, 3, 0.2, 0x713657)
+      t.box(k * 1.15, 1.5, 21.73 + end * 2.5, 0.077, 3, 0.08, magenta)
+    }
+    s.box(k * 4.375, 0.56, 21.73, 1.18, 1.12, 4.48, iron)
+    for (let j = -1; j <= 1; j++) {
+      const z = 21.73 + 1.38 * j
+      s.rod([k * 4.375, 1.12, z], [k * 4.375, 1.55, z], 0.55, 0x85979f, 0.55, 18)
+      for (let i = 0; i < 6; i++)
+        s.rod(
+          [k * 4.375 + 0.32 * Math.sin((i * TAU) / 6), 1.54, z + 0.32 * Math.cos((i * TAU) / 6)],
+          [k * 4.375 + 0.32 * Math.sin((i * TAU) / 6), 1.57, z + 0.32 * Math.cos((i * TAU) / 6)],
+          0.11,
+          iron,
+        )
+    }
+    t.box(k * 2, 2.96, 21.73, 0.32, 0.06, 3.9, ice)
+  }
   s.box(0, 6.51, 21.73, 10.88, 0.411, 5.8, 0x162131)
   t.box(0, 6.71, 21.73, 10.92, 0.157, 5.84, magenta)
   s.box(0, 4.97, 19.06, 8.26, 1.65, 0.51, iron)

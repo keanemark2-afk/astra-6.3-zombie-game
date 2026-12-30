@@ -1,3 +1,5 @@
+import { hairline, collar, hand, boot } from './infectedWardrobe'
+import { leg, pelvis, lean, running, thighLength, shinLength } from './gait'
 import { lifetime } from './tumble'
 import * as T from 'three'
 import { isBoss, INFECTION, type Kind } from './content'
@@ -6,8 +8,8 @@ import { collapse, flinch, hitDuration, lift, plated } from './reactions'
 import { clamp, rng } from './math'
 import { Shapes, shade, spot, type Color, type XYZ } from './geometry'
 import { daylight, tint } from './lighting'
-const edgeLight = new T.Color(0xff8233)
-const fillLight = new T.Color(0xaafffc)
+import { sculpt, mandible, jawHinge, bindFace, type Face } from './infectedHead'
+import { infectedMaterial, edgeLight, fillLight, bloodEffects } from './infectedMaterial'
 
 interface Part {
   parent: number
@@ -81,13 +83,12 @@ function buildSkin(kind: Kind, variant: number): Skin {
   const fabric = shade(cloth, 0.66),
     skin = leap ? 0x72a69b : siren ? 0xc4a3b8 : boss ? 0x948476 : spit ? 0x9aae59 : sprint ? 0x989071 : face
   const lip = shade(skin, 0.58),
-    vein = 0x482431,
     rot = spit ? 0x516620 : red
   const eyes = shade(INFECTION[kind].eye, 7.5),
     pants = boss ? 0x252138 : trousers
   const hair = [0x1a1616, 0x432826, 0x21151e, 0x37261f, 0x181523, 0x23161b][variant]
   const r = rng(421 + variant * 119 + kind.length * 19),
-    s = new Shapes()
+    s = new Shapes(true)
   const parts: Part[] = [],
     idx: number[] = [],
     weights: number[] = []
@@ -111,9 +112,9 @@ function buildSkin(kind: Kind, variant: number): Skin {
       s.oval(x + a, y + b, z, 0.006 + r() * w * 0.24, r() * w * 0.39 + 0.012, 0.008, c, true, 0, 0, r() - 0.42)
     }
   }
-  const shoulders = fat ? 0.326 : 0.235
+  const shoulders = fat ? 0.299 : 0.205
   const root = part(-1, [0, 0.87, 0], () => {
-    s.form(
+    s.round(
       [
         [-0.108, 0.176, 0.114],
         [-0.01, 0.204, 0.135],
@@ -121,7 +122,7 @@ function buildSkin(kind: Kind, variant: number): Skin {
       ],
       pants,
     )
-    s.form(
+    s.round(
       [
         [0.013, 0.201, 0.137],
         [0.078, 0.195, 0.133],
@@ -138,84 +139,62 @@ function buildSkin(kind: Kind, variant: number): Skin {
       0,
       0,
       () => {
-        s.form(
+        s.round(
           [
             [-0.057, 0.209, 0.152],
-            [0.09, 0.187, 0.132],
-            [0.26, 0.223, 0.157, 0, -0.012],
-            [0.43, 0.261, 0.176, 0, -0.021],
-            [0.512, 0.238, 0.142, 0, -0.032],
-            [0.568, 0.081, 0.091, 0, -0.024],
+            [0.029, 0.196, 0.142],
+            [0.066, 0.193, 0.141],
+            [0.088, 0.199, 0.148, 0.005, 0],
+            [0.113, 0.188, 0.131],
+            [0.204, 0.203, 0.146, 0.003, -0.004],
+            [0.274, 0.216, 0.161, 0, -0.009],
+            [0.373, 0.227, 0.172, 0, -0.013],
+            [0.45, 0.241, 0.177, 0, -0.018],
+            [0.502, 0.247, 0.148, 0, -0.018],
+            [0.538, 0.214, 0.133, 0, -0.018],
+            [0.568, 0.169, 0.115, 0, -0.02],
+            [0.602, 0.081, 0.089, 0, -0.021],
           ],
           cloth,
-          9,
+          18,
         )
-        s.form(
-          [
-            [0.46, 0.125, 0.107, 0, 0.016],
-            [0.604, 0.097, 0.091, 0, 0.051],
-            [0.68, 0.102, 0.094, 0, 0.081],
-          ],
-          lip,
-        )
-        for (let side of [-1, 1]) {
+        collar(s, cloth, skin, kind, variant)
+        // Cut the hem around the waist, with the same contour as the shirt.
+        for (let j = 0; j < 17; j++) {
+          const a = j * 0.37
+          const hem = (t: number, y: number, k: number): XYZ => [
+            k * 0.211 * Math.sin(t),
+            y,
+            k * 0.151 * Math.cos(t),
+          ]
           s.face(
-            [
-              [0, 0.4, 0.167],
-              [side * 0.089, 0.571, 0.074],
-              [side * 0.146, 0.478, 0.129],
-              [side * 0.11, 0.36, 0.167],
-            ],
-            shade(cloth, 1.19),
-          )
-          s.rod([side * 0.186, 0.49, 0.084], [side * 0.105, 0.444, 0.148], 0.019, fabric, 0.018, 5)
-        }
-        s.face(
-          [
-            [-0.071, 0.542, 0.112],
-            [0, 0.313, 0.164],
-            [0.063, 0.526, 0.11],
-            [0, 0.56, 0.12],
-          ],
-          deep,
-        )
-        s.box(0.015, 0.173, 0.15, 0.014, 0.324, 0.017, fabric, 0.118)
-        for (let j = 0; j < 3; j++)
-          s.oval(0.01, 0.106 + j * 0.086, 0.149 + j * 0.008, 0.013, 0.013, 0.009, 0xb3aa91, true)
-        for (let j = 0; j < 11; j++) {
-          const x = j * 0.033 - 0.18
-          s.face(
-            [
-              [x, 0.002, 0.131],
-              [x + 0.04, 0.022, 0.136],
-              [x + 0.023, -r() * 0.101 - 0.046, 0.139],
-            ],
-            j % 2 ? cloth : fabric,
+            [hem(a, -0.021, 1), hem(a + 0.35, -0.023, 1), hem(a + 0.14, -0.05 - r() * 0.076, 1.06)],
+            j % 3 ? cloth : fabric,
           )
         }
-        s.face(
-          [
-            [-0.155, 0.063, 0.093],
-            [-0.146, 0.284, 0.132],
-            [-0.052, 0.204, 0.162],
-            [-0.079, 0.083, 0.139],
-          ],
-          deep,
-        )
-        for (let j = 0; j < 3; j++)
-          s.rod(
-            [-0.154, 0.132 + j * 0.043, 0.116],
-            [-0.073, 0.118 + j * 0.038, 0.152],
-            0.013,
-            0xb09872,
-            0.011,
-            5,
+        if (variant % 3 === 2 || spit || boss) {
+          // A torn seam with a dark underlayer wrapped around the ribs.
+          s.face(
+            [
+              [-0.152, 0.087, 0.092],
+              [-0.135, 0.232, 0.115],
+              [-0.063, 0.194, 0.146],
+              [-0.091, 0.047, 0.133],
+            ],
+            deep,
           )
-        gash(0.068, 0.243, 0.168, 0.111, 12)
-        gash(-0.108, 0.333, 0.153, 0.075, 9, deep)
+          for (let i = 0; i < 3; i++)
+            s.rod(
+              [-0.139, 0.1 + 0.044 * i, 0.105],
+              [-0.084, 0.089 + 0.045 * i, 0.14],
+              0.008,
+              0xa28367,
+              0.006,
+              6,
+            )
+        }
+        if (variant === 0 || variant === 3) gash(0.065, 0.25, 0.139, 0.076, 9)
         gash(0.051, 0.21, -0.157, 0.115, 9)
-        s.box(-0.124, 0.394, 0.143, 0.117, 0.047, 0.014, boss ? 0xffcf76 : 0xe1d5b6, 0, -0.3, -0.12)
-        s.box(-0.124, 0.395, 0.15, 0.087, 0.009, 0.017, deep, 0, -0.3, -0.12)
         if (kind === 'warden') {
           for (const k of [-1, 1]) {
             s.shell(0.306 * k, 0.47, 0, 0.236, 0.258, 0.407, 0.052, 0x233147)
@@ -350,7 +329,7 @@ function buildSkin(kind: Kind, variant: number): Skin {
           }
           s.oval(-0.112, 0.428, 0.174, 0.073, 0.031, 0.011, 0xffc167)
           s.box(-0.112, 0.429, 0.186, 0.072, 0.007, 0.005, rot)
-          s.form(
+          s.round(
             [
               [0.032, 0.214, 0.17],
               [0.095, 0.191, 0.15],
@@ -361,13 +340,13 @@ function buildSkin(kind: Kind, variant: number): Skin {
         }
         if (sprint) {
           for (const y of [0.18, 0.391])
-            s.form(
+            s.round(
               [
-                [y, 0.245, 0.181, 0, -0.014],
-                [y + 0.042, 0.242, 0.178, 0, -0.018],
+                [y, y > 0.3 ? 0.246 : 0.209, y > 0.3 ? 0.184 : 0.16, 0, y > 0.3 ? -0.014 : -0.003],
+                [y + 0.042, y > 0.3 ? 0.251 : 0.218, y > 0.3 ? 0.187 : 0.165, 0, y > 0.3 ? -0.016 : -0.005],
               ],
               0xfec849,
-              9,
+              18,
             )
           for (const k of [-1, 1])
             s.box(k * 0.144, 0.402, 0.129, 0.033, 0.245, 0.019, 0xf7d583, -0.25, k * 0.39, k * 0.12)
@@ -422,96 +401,19 @@ function buildSkin(kind: Kind, variant: number): Skin {
       [w, fat ? 1.02 : 1, fat ? 1.24 : 1],
     )
   })
-  part(spine, [0, 0.738, 0.082], () => {
+  let head!: Face
+  const masked = ['shade', 'siphon', 'cinder', 'medic', 'brute', 'warden'].includes(kind)
+  const complexion =
+    usher || siren ? 1 : fat ? 3 : kind === 'drifter' ? [0, 3, 2, 1, 0, 3][variant] : variant === 0 ? 2 : 0
+  const skull = part(spine, [0, 0.738, 0.082], () => {
+    head = sculpt(s, complexion, skin, shade(INFECTION[kind].eye, 1.78), masked)
+    if (!leap && !siren) hairline(s, kind, variant, hair)
     s.at(
       0,
       0,
       0,
       0,
       () => {
-        // Broken planes of the jaw and cheeks leave the mouth and eye sockets in shadow.
-        s.form(
-          [
-            [-0.094, 0.097, 0.104, 0, -0.039],
-            [-0.016, 0.154, 0.14],
-            [0.084, 0.158, 0.145],
-            [0.143, 0.12, 0.123, 0, -0.021],
-            [0.172, 0.061, 0.079, 0, -0.023],
-          ],
-          skin,
-          10,
-        )
-        s.oval(0, -0.082, 0.088, 0.117, 0.092, 0.069, pitchBlack)
-        s.oval(0, -0.13, 0.14, 0.059, 0.024, 0.017, rot, true)
-        s.form(
-          [
-            [-0.189, 0.071, 0.043, 0, 0.064],
-            [-0.162, 0.102, 0.071, 0, 0.076],
-            [-0.131, 0.099, 0.049, 0, 0.088],
-          ],
-          lip,
-          7,
-        )
-        for (let side of [-1, 1]) {
-          const x = 0.066 * side
-          s.oval(0.15 * side, -0.023, 0, 0.032, 0.049, 0.023, side > 0 ? skin : rot, true)
-          s.oval(x, -0.001, 0.119, 0.074, 0.054, 0.038, 0x221520, false, 0, side * 0.28, side * 0.18)
-          s.oval(x, 0.001, 0.154, 0.032, 0.017, 0.012, eyes, false, 0, side * 0.24, side * 0.19)
-          s.oval(x, 0.001, 0.164, 0.013, 0.016, 0.008, 0xfffedc, true)
-          s.oval(
-            0.063 * side,
-            0.044,
-            0.13,
-            0.079,
-            0.026,
-            0.032,
-            shade(skin, 0.8),
-            true,
-            0.09,
-            side * 0.31,
-            0.31 * side,
-          )
-          s.oval(
-            0.096 * side,
-            -0.057,
-            0.099,
-            0.047,
-            0.034,
-            0.047,
-            side > 0 ? skin : rot,
-            true,
-            0.32,
-            side * 0.33,
-            -side * 0.61,
-          )
-          s.rod(
-            [side * 0.126, -0.078, 0.047],
-            [side * 0.084, -0.161, 0.102],
-            0.033,
-            side > 0 ? lip : rot,
-            0.026,
-            6,
-          )
-          s.rod([side * 0.13, 0.072, 0.047], [side * 0.159, 0.13, -0.049], 0.021, hair, 0.002, 5)
-          s.face(
-            [
-              [side * 0.039, -0.028, 0.152],
-              [side * 0.064, -0.018, 0.15],
-              [side * 0.071, -0.091, 0.135],
-            ],
-            side < 0 ? rot : vein,
-          )
-          s.rod([0.089 * side, 0.079, 0.12], [0.064 * side, 0.112, 0.114], 0.006, vein, 0.003, 4)
-        }
-        s.oval(0, -0.022, 0.143, 0.023, 0.043, 0.028, lip, true, -0.18)
-        s.oval(0.004, -0.038, 0.162, 0.021, 0.014, 0.013, pitchBlack, true)
-        for (let j = 0; j < 7; j++) {
-          const x = (j - 3) * 0.021,
-            z = 0.154 - Math.abs(x) * 0.15
-          if ((j + variant) % 5 !== 0)
-            s.rod([x, -0.052, z], [x, -0.068 - r() * 0.025, z + 0.004], 0.011, ivory, 0.007, 5)
-          if (j % 3 !== 1) s.rod([x, -0.141, z], [x, -0.13 + r() * 0.021, z + 0.002], 0.011, ivory, 0.006, 5)
-        }
         if (leap) {
           s.oval(0, 0.072, -0.089, 0.21, 0.224, 0.18, fabric)
           for (const k of [-1, 1]) {
@@ -533,19 +435,6 @@ function buildSkin(kind: Kind, variant: number): Skin {
               )
             }
           s.oval(0, -0.112, 0.15, 0.056, 0.043, 0.011, eyes)
-        } else if (variant !== 2 || boss || usher) {
-          s.oval(0, 0.109, -0.043, 0.176, 0.101, 0.163, hair, false, -0.29)
-          for (let i = 0; i < 15; i++) {
-            const x = r() * 0.276 - 0.138
-            s.rod(
-              [x, 0.135, 0.066 + r() * 0.046],
-              [x + r() * 0.063 - 0.036, 0.145 + r() * 0.129, r() * 0.115 - 0.18],
-              0.045,
-              shade(hair, 0.6 + r() * 0.51),
-              0.003,
-              5,
-            )
-          }
         }
         if (kind === 'drifter' && (variant === 1 || variant === 4)) {
           s.oval(0, 0.144, -0.012, 0.184, 0.118, 0.185, fabric)
@@ -648,36 +537,48 @@ function buildSkin(kind: Kind, variant: number): Skin {
       },
       0,
       0,
-      [1.07, 1.045, 1.06],
+      [0.747, 0.766, 0.79],
     )
   })
+  const jaw = part(skull, jawHinge, () => mandible(s, complexion, masked))
   for (const side of [-1, 1]) {
-    const thick = fat ? 1.26 : 1
-    const arm = part(spine, [side * shoulders, 0.464, -0.012], () => {
+    const thick = fat ? 1.21 : 0.82
+    const arm = part(spine, [side * shoulders, 0.47, -0.006], () => {
       s.at(
         0,
         0,
         0,
         0,
         () => {
-          s.form(
+          s.round(
             [
-              [-0.362, 0.059, 0.062],
-              [-0.204, 0.081, 0.081],
-              [0, 0.098, 0.091],
+              [-0.362, 0.059, 0.06],
+              [-0.31, 0.059, 0.064, 0, -0.005],
+              [-0.264, 0.068, 0.076],
+              [-0.207, 0.076, 0.082, side * 0.003, 0.004],
+              [-0.134, 0.09, 0.087],
+              [0, 0.087, 0.089],
             ],
             skin,
           )
-          s.form(
+          s.round(
             [
-              [-0.198, 0.095, 0.095],
-              [-0.039, 0.111, 0.114],
-              [0.044, 0.106, 0.095],
-              [0.079, 0.073, 0.071],
+              [-0.198, 0.099, 0.102],
+              [-0.183, 0.101, 0.104],
+              [-0.168, 0.096, 0.099],
+              [-0.119, 0.102, 0.108],
+              [-0.093, 0.11, 0.112],
+              [-0.074, 0.106, 0.111],
+              [-0.019, 0.114, 0.12],
+              [0.018, 0.113, 0.113],
+              [0.048, 0.098, 0.099, -side * 0.006, -0.001],
+              [0.066, 0.077, 0.081, -side * 0.014, -0.006],
+              [0.084, 0.045, 0.049, -side * 0.035, -0.009],
+              [0.09, 0.013, 0.021, -side * 0.048, -0.014],
             ],
             cloth,
           )
-          s.oval(0, -0.363, 0, 0.059, 0.068, 0.06, lip, true)
+          s.oval(0, -0.35, 0, 0.061, 0.064, 0.064, lip)
           for (let i = 0; i < 6; i++) {
             const a = i * 1.047
             s.face(
@@ -704,43 +605,39 @@ function buildSkin(kind: Kind, variant: number): Skin {
               )
             }
           }
-          gash(-side * 0.025, -0.277, 0.063, 0.039, 5)
+          if (side === 1 || variant === 2) gash(-side * 0.025, -0.277, 0.06, 0.039, 5)
+          if (sprint || variant === 1 || variant === 4)
+            for (let i = 0; i < 2; i++) {
+              const y = -0.139 + i * 0.04
+              s.rod([0, y, 0], [0, y + 0.019, 0], 0.108, sprint ? 0xf9df6b : fabric, 0.11, 12)
+            }
         },
         0,
         0,
         [thick, 1, thick],
       )
     })
-    part(arm, [0, -0.35, 0], () => {
+    const forearm = part(arm, [0, -0.35, 0], () => {
       s.at(
         0,
         0,
         0,
         0,
         () => {
-          s.form(
+          s.round(
             [
-              [-0.315, 0.041, 0.041],
-              [-0.216, 0.047, 0.049],
-              [-0.104, 0.067, 0.071],
-              [-0.012, 0.059, 0.066],
+              [-0.315, 0.043, 0.038],
+              [-0.272, 0.041, 0.037],
+              [-0.201, 0.049, 0.048, -side * 0.002, 0.004],
+              [-0.14, 0.061, 0.063, -side * 0.003, 0.006],
+              [-0.083, 0.068, 0.074, -side * 0.003, 0.004],
+              [-0.046, 0.064, 0.068],
+              [-0.012, 0.058, 0.059],
             ],
             skin,
           )
           s.rod([0.041, -0.09, 0.03], [0.036, -0.236, 0.014], 0.016, rot, 0.009, 5)
-          s.oval(0, -0.346, 0.012, 0.063, 0.089, 0.039, lip)
-          s.rod([-0.03 * side, -0.332, 0.014], [-0.085 * side, -0.401, 0.05], 0.024, skin, 0.014, 5)
-          for (let j = 0; j < 4; j++) {
-            const x = (j - 1.5) * 0.026
-            const a: XYZ = [x * 1.63, -0.469 + Math.abs(x) * 0.82, 0.012 + r() * 0.026]
-            s.rod([x, -0.384, 0.018], a, 0.015, skin, 0.012, 5)
-            s.rod(a, [x * 1.7, a[1] - 0.03, a[2] + 0.048], 0.013, lip, 0.006, 5)
-            if (leap) {
-              const tip: XYZ = [x * 2.8, a[1] - 0.148, a[2] + 0.086]
-              s.rod(a, tip, 0.021, ivory, 0.009, 5)
-              s.rod(tip, [tip[0], tip[1] - 0.03, tip[2] + 0.045], 0.012, eyes, 0.001, 5)
-            }
-          }
+          s.oval(0, -0.303, 0, 0.043, 0.04, 0.042, skin)
           if (boss || (side > 0 && variant === 0)) s.rod([0, -0.295, 0], [0, -0.247, 0], 0.052, 0x2b252a, 0.057)
         },
         0,
@@ -748,8 +645,11 @@ function buildSkin(kind: Kind, variant: number): Skin {
         [thick, 1, thick],
       )
     })
+    part(forearm, [0, -0.298, 0], () =>
+      s.at(0, 0, 0, 0, () => hand(s, side, skin, variant, leap, eyes), 0, 0, [thick, 1, thick]),
+    )
     const thigh = part(root, [0.103 * side, -0.005, 0], () => {
-      s.form(
+      s.round(
         [
           [-0.402, 0.077, 0.078],
           [-0.264, 0.084, 0.094],
@@ -758,12 +658,26 @@ function buildSkin(kind: Kind, variant: number): Skin {
         ],
         pants,
       )
-      s.box(0.086 * side, -0.166, 0.008, 0.034, 0.164, 0.142, shade(pants, 0.81))
-      s.oval(0, -0.396, 0.008, 0.083, 0.092, 0.085, side > 0 ? lip : pants)
+      if (variant !== 3) {
+        s.shell(0.086 * side, -0.186, 0, 0.036, 0.143, 0.125, 0.014, shade(pants, 0.79))
+        s.box(0.098 * side, -0.135, 0, 0.024, 0.044, 0.131, shade(pants, 1.31))
+      }
+      s.oval(0, -0.396, 0.008, 0.083, 0.092, 0.085, side > 0 && variant % 2 ? lip : pants)
+      for (let i = 0; i < 3; i++) {
+        const y = -0.303 - 0.024 * i
+        s.rod(
+          [-0.055, y, 0.057],
+          [0.044, y + 0.02 * (i % 2 ? 1 : -1), 0.074],
+          0.016,
+          shade(pants, 1.21),
+          0.005,
+          6,
+        )
+      }
       if (side < 0) gash(0.012, -0.261, 0.081, 0.049, 5)
     })
-    part(thigh, [0, -0.395, 0], () => {
-      s.form(
+    const calf = part(thigh, [0, -thighLength, 0], () => {
+      s.round(
         [
           [-0.364, 0.064, 0.067],
           [-0.16, 0.082, 0.086, 0, -0.02],
@@ -774,26 +688,56 @@ function buildSkin(kind: Kind, variant: number): Skin {
       )
       if (side < 0 && variant % 2 === 0)
         s.rod([0.024, -0.028, 0.053], [0.021, -0.29, 0.044], 0.021, deep, 0.009)
-      s.form(
+      s.round(
         [
-          [-0.475, 0.086, 0.147, 0, 0.054],
-          [-0.4, 0.088, 0.15, 0, 0.055],
-          [-0.353, 0.077, 0.098, 0, 0.024],
-          [-0.316, 0.071, 0.074],
+          [-0.344, 0.068, 0.072],
+          [-0.31, 0.08, 0.082],
+          [-0.287, 0.066, 0.072],
         ],
-        0x221e24,
+        shade(pants, 0.82),
       )
-      s.box(0, -0.449, 0.056, 0.146, 0.046, 0.269, pitchBlack)
-      if (kind === 'skater')
-        for (const dz of [-0.035, 0.14]) {
-          s.rod([-0.1, -0.46, dz], [0.1, -0.46, dz], 0.049, eyes, 0.049, 8)
-          s.box(0, -0.393, 0.063, 0.178, 0.062, 0.313, cloth)
-        }
     })
+    part(calf, [0, -shinLength, 0], () => boot(s, variant, kind === 'skater', cloth, eyes))
   }
   const geometry = s.geometry()
-  geometry.setAttribute('skinIndex', new T.Uint16BufferAttribute(idx, 4))
-  geometry.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4))
+  bindFace(geometry, head, jaw, idx, weights)
+  // Blend the soft tissue and cloth near each pivot into its parent.
+  // Nearby hard accessories keep their single rigid attachment.
+  const position = geometry.getAttribute('position')
+  for (let i = 0; i < position.count; i++) {
+    const at = i * 4,
+      id = idx[at]
+    if (!id || id === skull || id === jaw) continue
+    const bone = parts[id],
+      localY = position.getY(i) - bone.position[1]
+    let fraction = 0
+    if (id === spine) fraction = 0.78 * clamp((0.124 - localY) / 0.18, 0, 1)
+    else {
+      const joint = (id - 4) % 6
+      if (joint === 0 && !fat && !leap) {
+        // Pin the inside seam up against the collar. The rest of the cap
+        // rolls around the shoulder ball as the arm reaches forward.
+        const inside = clamp((0.268 - Math.abs(position.getX(i))) / 0.116, 0, 1)
+        fraction = clamp((localY + 0.088) / 0.17, 0, 1) * (0.17 + 0.65 * inside)
+      } else if (joint === 1 || joint === 3 || joint === 4) {
+        fraction = 0.51 * clamp((localY + 0.085) / 0.108, 0, 1)
+      }
+    }
+    if (fraction) {
+      idx[at + 1] = bone.parent
+      weights[at] = 1 - fraction
+      weights[at + 1] = fraction
+    }
+  }
+  // Sixteen joints fit in a byte. Quantize the pair together so the
+  // decoded weights sum to one even when a vertex is split exactly 50/50.
+  const packed = new Uint8Array(weights.length)
+  for (let i = 0; i < weights.length; i += 4) {
+    packed[i] = Math.round(weights[i] * 255)
+    packed[i + 1] = 255 - packed[i]
+  }
+  geometry.setAttribute('skinIndex', new T.Uint8BufferAttribute(idx, 4))
+  geometry.setAttribute('skinWeight', new T.Uint8BufferAttribute(packed, 4, true))
   return { geometry, parts }
 }
 const floorShadow = new T.PlaneGeometry(1, 1)
@@ -814,26 +758,11 @@ class Actor {
     this.tag = skinTag(z)
     if (!skins.has(this.tag)) skins.set(this.tag, buildSkin(z.kind, Number(this.tag.split('-')[1])))
     const skin = skins.get(this.tag)!
-    const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true })
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.edgeLight = { value: edgeLight }
-      shader.uniforms.fillLight = { value: fillLight }
-      shader.fragmentShader =
-        'uniform vec3 edgeLight; uniform vec3 fillLight;\n' +
-        shader.fragmentShader.replace(
-          '#include <opaque_fragment>',
-          `
-        vec3 toward=normalize(vViewPosition);
-        float edge=pow(1.-abs(dot(toward,normal)),2.6);
-        float lightDir=clamp(dot(vec3(.59,.72,-.21),normal),0.,1.);
-        outgoingLight+=edge*(edgeLight*lightDir+fillLight*(1.-lightDir)*.47)*.49;
-        outgoingLight+=diffuseColor.rgb*vec3(.88,.96,1.)*(.42+.23*lightDir);
-        outgoingLight+=max(vColor.rgb-vec3(1.1),vec3(0.))*.88;
-        #include <opaque_fragment>`,
-        )
-    }
+    const mat = infectedMaterial(z.id % 9)
     const mesh = new T.SkinnedMesh(skin.geometry, mat)
-    mesh.frustumCulled = false
+    // Skinned geometry does not have a stable bind-pose bound. Keep a
+    // conservative sphere on each actor that follows the root during flips.
+    mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 0.85, 0), 1.94)
     mesh.castShadow = true
     mesh.receiveShadow = true
     const bones = skin.parts.map(() => new T.Bone())
@@ -852,7 +781,8 @@ class Actor {
     const b = this.joints,
       m = this.body
     m.visible = this.shadow.visible = true
-    const run = z.kind === 'sprinter' || z.kind === 'leaper' || z.kind === 'skater' || z.rush > 0
+    const run = running(z)
+    const skate = z.kind === 'skater'
     const spit = z.kind === 'bloater'
     const { fall, buckle, bounce, direction, roll } = collapse(z)
     const standing = 1 - fall
@@ -873,7 +803,15 @@ class Actor {
       ['call', 'echo', 'drain', 'flare', 'beat'].includes(z.action)
         ? 1.45
         : 0.36)
-    const bob = (0.036 * Math.cos(gait * 2) - 0.023) * z.moving + 0.008 * Math.cos(time * 3 + z.id)
+    const breath = Math.sin(3.23 * time + 1.34 * z.id)
+    const hips = pelvis(z) + 0.004 * breath
+    const bite = z.action === 'bite' ? swing : 0
+    const lunge =
+      z.action === 'bite' ? (z.anim > 0 ? Math.sin((Math.PI * 0.5 * z.anim) / 0.42) : bite ** 3) * standing : 0
+    const hovering = z.wind > 0 && z.action === 'bite' ? Math.sin(Math.PI * bite) : 0
+    const shoulders = lean(z) + 0.018 * breath
+    const staggerStep = z.moving * Math.sin(gait - 0.28)
+    const pain = Math.min(z.hobble, 1) * z.lame
     const stun = z.stun > 0 ? Math.min(1, z.stun * 4) : 0
     const tilt = z.id % 2 === 0 ? 1 : -1
     const jolt = flinch(z)
@@ -885,62 +823,88 @@ class Actor {
     const stagger = z.front * (0.28 * fold - 0.22 * chest - 0.16 * snap)
     const arch = (z.id + z.hits) % 2 === 0
     // The pelvis leads a knee collapse, but trails a head-first recoil.
-    m.scale.setScalar(z.size * shrink)
+    const scale = z.size * shrink
+    const width = z.kind === 'drifter' ? [0.9, 1, 0.85, 0.814, 0.92, 0.98][(z.id - 1) % 6] : 0.91
+    m.scale.set(scale * width, scale, scale * 0.95)
     m.position.set(z.x, z.y + height, z.z)
     m.rotation.set(0, z.yaw, 0)
     b[0].position.set(
-      0.03 * stride + 0.095 * limp * z.side + 0.21 * roll * fall,
-      (0.87 + bob) * standing + 0.176 * fall - 0.16 * limp - 0.27 * buckle + bounce,
+      (skate ? -0.077 * stride : -0.032 * staggerStep) + 0.095 * limp * z.side + 0.21 * roll * fall,
+      hips * standing + 0.176 * fall - 0.16 * limp - 0.27 * buckle + bounce,
       fall * direction * 0.41 - (snap + chest) * 0.06 * z.front,
     )
     b[0].rotation.set(
       direction * fall * 1.53 - buckle * 0.21 + fold * 0.12,
-      -0.14 * stride + twist * 0.24 + roll * fall * 0.64,
-      0.05 * stride - limp * z.side * 0.25 + roll * fall,
+      0.107 * stride + twist * 0.24 + roll * fall * 0.64,
+      0.041 * staggerStep - limp * z.side * 0.25 + roll * fall,
       'YXZ',
     )
     b[1].rotation.set(
-      (0.167 + (run ? 0.216 : 0) + 0.35 * stun) * standing +
-        impact * 0.23 -
-        swing * 0.16 +
-        0.081 * stride +
+      (shoulders + 0.35 * stun) * standing +
+        0.23 * lunge -
+        0.115 * hovering +
+        (z.action === 'bite' ? 0 : impact * 0.23 - swing * 0.16) +
+        0.026 * stride +
         stagger +
         0.43 * buckle +
         0.32 * windup +
         0.27 * air -
         direction * fall * 0.076,
-      0.2 * stride + twist,
-      (tilt * 0.058 - 0.088 * stride) * standing - z.side * (chest * 0.21 + snap * 0.11 + fold * 0.16),
+      -0.245 * stride + twist + 0.08 * tilt * hovering - 0.115 * tilt * lunge,
+      (tilt * (0.016 + 0.01 * (z.id % 6)) + (skate ? 0.169 * stride : 0.059 * staggerStep) + 0.121 * pain) *
+        standing -
+        z.side * (chest * 0.21 + snap * 0.11 + fold * 0.16),
     )
     b[2].rotation.set(
-      (-0.142 - (run ? 0.19 : 0) + 0.09 * Math.cos(gait * 2)) * standing +
+      (z.nod - shoulders + 0.036 + 0.048 * Math.sin(gait * 2 + 0.18) * z.moving + 0.029 * breath) * standing -
+        0.16 * lunge -
+        0.085 * hovering +
         (spit ? swing * 0.6 : 0) -
         howl * 0.48 -
         (windup + air) * 0.27 +
         z.front * (snap * (arch ? -1.02 : -0.59) + chest * 0.27) +
         fold * 0.34 -
         direction * fall * 0.3,
-      0.1 * Math.sin(gait + 2) - 0.13 * stride - twist + snap * z.side * (arch ? 0.48 : 1.12),
-      tilt * 0.115 + roll * fall * 0.44 - z.side * snap * 0.48 + limp * z.side * 0.35,
+      (z.gaze + 0.052 * Math.sin(time * 2.46 + z.id * 3) + 0.138 * stride) * standing -
+        twist +
+        snap * z.side * (arch ? 0.48 : 1.12),
+      tilt * (0.027 + 0.027 * ((z.id + 2) % 5)) +
+        0.048 * Math.sin(time * 2.4 + z.id) +
+        0.037 * staggerStep +
+        roll * fall * 0.44 -
+        z.side * snap * 0.48 +
+        limp * z.side * 0.35,
     )
     for (let k = 0; k < 2; k++) {
       const side = k * 2 - 1,
-        start = 3 + k * 4,
+        start = 4 + k * 6,
         step = side * stride
-      const knee = Math.max(0, -side * Math.sin(gait)) * z.moving * standing
       const struck = z.side === side
-      const swingArm = run
-        ? -0.74 + step * 1.07
-        : -1.026 + step * 0.32 + 0.24 * side * tilt + 0.197 * Math.cos(z.id * 2)
-      const reach = (spit ? -0.47 : swingArm) - impact * 0.84 - armDrop - stun * 0.2
+      const leading = side === tilt
+      const swingArm = skate
+        ? -0.18 - step * 0.54
+        : run
+          ? -0.19 - step * 0.94
+          : (leading ? -0.65 - 0.17 * Math.sin(z.id * 1.5) : -0.04) -
+            step * (leading ? 0.232 : 0.405) -
+            0.15 * breath
+      const grab = z.reaching * (leading ? 0.71 : 0.24 + 0.41 * (0.5 + 0.5 * Math.cos(gait + z.id)))
+      const climb = z.climb ? 1 : 0
+      const reach = climb
+        ? -1.88 + 0.69 * step
+        : (spit ? -0.47 : swingArm - grab) * (1 - lunge) -
+          (z.action === 'bite' ? (1.65 + 0.08 * side) * lunge + 0.32 * hovering : impact * 0.84 + armDrop) +
+          stun * 0.12
       const fling = chest * (struck ? 1.24 : -0.39) + snap * (struck ? 0.7 : 0.23)
       const raise = z.kind === 'siren' ? 0.42 + 0.68 * howl : 0
       b[start].rotation.set(
         (reach + raise + windup * 1.36 - air * 0.84) * standing + direction * 0.17 * fall + fling + 0.46 * fold,
-        side * (-0.21 + 0.14 * stride + 0.62 * fold),
+        side * (-0.087 + 0.091 * stride + 0.62 * fold - 0.093 * lunge),
         side *
-          (0.162 +
-            Math.abs(step) * 0.16 +
+          (0.112 +
+            (skate ? 0.32 * z.moving : 0) +
+            0.095 * hovering +
+            Math.abs(step) * 0.11 +
             fall * (struck ? 0.98 : 0.49) +
             armDrop * 0.22 +
             0.61 * snap +
@@ -951,26 +915,57 @@ class Actor {
         'ZXY',
       )
       b[start + 1].rotation.set(
-        (-(run ? 0.99 : 0.51) - 0.15 * step + swing * 0.22 + impact * 0.36) * standing -
+        (-(run ? 1.16 : leading ? 0.66 : 0.298) + 0.153 * step - 0.102 * breath) * (1 - lunge) * standing -
+          0.19 * lunge -
           fold * 0.87 +
           air * 0.6 -
           0.19 * fall,
-        0.22 * side,
-        side * (-0.164 + 0.25 * step - fold * 1.13 + fling * 0.41),
+        -0.16 * side,
+        side * (-0.082 + 0.126 * step - fold * 1.13 + fling * 0.41),
+      )
+      // Palms turn in as the elbows open, then curl down on contact.
+      b[start + 2].rotation.set(
+        0.28 + 0.14 * step + 0.24 * grab + 0.29 * lunge + 0.12 * Math.sin(time * 4.2 + side),
+        -side * (1.39 + (leading ? 0.58 : 0.17) + 0.43 * lunge + 0.14 * staggerStep),
+        side * (0.09 + 0.14 * breath + 0.27 * fling),
+        'XZY',
       )
       const bend = (struck ? 1.02 : 0.39) * limp + buckle * 0.94 + windup * 0.84 + air * (k ? 0.72 : 0.24)
-      b[start + 2].rotation.set(
-        (run ? 1.01 : 0.525) * step -
-          0.13 * standing -
-          0.28 * knee -
+      const swingLeg = leg(z, side, hips - 0.005 + b[0].rotation.z * side * 0.103, b[0].rotation.y, z.slope)
+      b[start + 3].rotation.set(
+        (swingLeg.hip - climb * (0.67 - step * 0.29)) * standing -
           0.7 * bend +
           0.09 * side * fall +
           0.23 * snap * side,
-        0.068 * side,
-        side * (0.055 + fall * 0.23 + air * 0.17),
+        0.034 * side - b[0].rotation.y * standing,
+        side * ((skate ? swingLeg.splay * standing : 0.025) + fall * 0.23 + air * 0.17) -
+          b[0].rotation.z * standing,
+        'YZX',
       )
-      b[start + 3].rotation.set(0.189 + knee * (run ? 1.07 : 0.69) + 1.31 * bend, 0, 0)
+      b[start + 4].rotation.set((swingLeg.knee + climb * 0.52) * standing + 0.154 * fall + 1.31 * bend, 0, 0)
+      b[start + 5].rotation.set(
+        swingLeg.ankle * standing - 0.49 * bend + 0.38 * fall,
+        (skate ? 0.68 * swingLeg.splay : 0.08) * side,
+        side * (0.15 * fall - swingLeg.splay * standing),
+      )
     }
+    const slack = 0.045 + 0.043 * (z.id % 4) + 0.049 * Math.sin(4.5 * time + z.id)
+    const opening = ['shade', 'siphon', 'cinder', 'medic', 'brute', 'warden'].includes(z.kind)
+      ? 0
+      : clamp(
+          slack +
+            0.22 * hovering +
+            0.18 * lunge +
+            0.29 * howl +
+            0.19 * windup -
+            0.23 * impact +
+            0.12 * stun +
+            0.21 * fall +
+            0.21 * snap,
+          0.025,
+          0.52,
+        )
+    b[3].rotation.set(opening, 0.022 * tilt * opening, 0)
     const flying = z.tumble
     if (flying) {
       // Tuck midway through the cartwheel, then open the limbs on landing.
@@ -994,7 +989,7 @@ class Actor {
       b[2].rotation.set(0.09 - 0.44 * curl + 0.37 * whip + kick * 0.25, 0.34 * spin, 0.12 * flying.side)
       for (let k = 0; k < 2; k++) {
         const sign = 2 * k - 1,
-          start = 3 + k * 4
+          start = 4 + k * 6
         const near = sign === flying.side
         const swing = Math.sin(t * 8.3 + sign * 1.6) * curl
         b[start].rotation.set(
@@ -1008,14 +1003,15 @@ class Actor {
           0.32 * sign,
           sign * (0.17 - 0.7 * curl),
         )
-        b[start + 2].rotation.set(
+        b[start + 3].rotation.set(
           -0.087 - (near ? 0.79 : 0.25) * curl + 0.48 * swing - kick * 0.16,
           0.073 * sign,
           sign * (0.205 + 0.32 * curl),
         )
-        b[start + 3].rotation.set(0.123 + curl * (near ? 1.46 : 0.81) + Math.abs(whip) * 0.31, 0, 0)
+        b[start + 4].rotation.set(0.123 + curl * (near ? 1.46 : 0.81) + Math.abs(whip) * 0.31, 0, 0)
       }
     }
+    m.boundingSphere!.center.copy(b[0].position)
     const flash = clamp(1 - (hitDuration - z.hit) / 0.105, 0, 1) * 0.59
     const e = m.material.emissive
     e.setRGB(flash, flash * (z.zone === 'head' ? 0.7 : 0.25), flash * 0.16)
@@ -1023,7 +1019,7 @@ class Actor {
     if (z.burn > 0) e.add(new T.Color(0.44 + 0.11 * Math.sin(time * 32), 0.035, 0))
     if (z.frenzy > 0 && !z.death) e.add(new T.Color(0.19 + Math.sin(time * 13) * 0.07, 0, 0.056))
     if (plated(z)) e.add(new T.Color(0.005, 0.045, 0.18))
-    if (swing)
+    if (swing && z.action !== 'bite')
       e.add(
         new T.Color(
           windup ? 0.008 : swing * (spit ? 0.07 : howl ? 0.16 : 0.276),
@@ -1052,7 +1048,8 @@ export class Crowd {
     actor.body.visible = actor.shadow.visible = false
     this.waiting.push(actor)
   }
-  update(zs: Zombie[], time: number, wave = 1, elapsed = 0, cinema = false) {
+  update(zs: Zombie[], time: number, wave = 1, elapsed = 0, cinema = false, gore = true) {
+    bloodEffects.value = Number(gore)
     const { night, red } = daylight(wave, elapsed, cinema)
     tint(edgeLight, 0xff882f, 0x8edbff, 0xff6025, night, red)
     tint(fillLight, 0x41a7e5, 0x708bff, 0xff8671, night, red)

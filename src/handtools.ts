@@ -128,7 +128,7 @@ export function handTools(scene: T.Scene) {
   const sleeve = arm.mesh(root, finish, false, false)
   const elbow = new T.Vector3()
   return (g: Game, aspect: number, motion: boolean) => {
-    root.visible = !!g.melee
+    root.visible = !!g.melee && !g.fighting
     if (!g.melee) return
     axe.visible = g.melee.kind === 'axe'
     bat.visible = !axe.visible

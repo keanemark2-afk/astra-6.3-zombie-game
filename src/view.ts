@@ -1,3 +1,8 @@
+import { PeopleView } from './peopleView'
+import { Survivor, fistView } from './survivor'
+import { StripView } from './stripView'
+import { aimBeam } from './lighting'
+import { ChallengeView } from './challengeView'
 import { TrafficView } from './trafficView'
 import { RoadProps } from './roadProps'
 import { Cabin } from './cabin'
@@ -17,12 +22,18 @@ export class View {
   private cast = new T.Group()
   private traffic = new TrafficView(this.cast)
   private roadProps = new RoadProps(this.cast)
+  private objectives = new ChallengeView(this.cast)
   private stages = new Map<Layout, { scene: T.Scene; environment: Environment }>()
   cam = new T.PerspectiveCamera(74, 1, 0.043, 180)
   env?: Environment
   arms = new Arms()
+  private survivor?: Survivor
+  private fists = fistView(this.arms.scene)
+  private shoulder = 1
+  private people = new PeopleView(this.cast)
   private crowd = new Crowd(this.cast)
   private fx = new Effects(this.cast)
+  private beam = new T.SpotLight(0xffedbf, 0, 26, 0.57, 0.65, 1.24)
   private flash = new T.PointLight(0xff995b, 0, 5.4, 1.74)
   private quality = -1
   private phone = navigator.maxTouchPoints > 0 && Math.min(innerWidth, innerHeight) < 600
@@ -36,6 +47,7 @@ export class View {
   private scale = 1
   private durations: number[] = []
   private cabin?: Cabin
+  private strip?: StripView
   private boostZoom = 0
   private boom = 1
   private reversingView = false
@@ -43,18 +55,35 @@ export class View {
     canvas: HTMLCanvasElement,
     private prefs: Options,
   ) {
-    this.renderer = new T.WebGLRenderer({
-      canvas,
-      antialias: !this.phone || prefs.quality === 2,
-      alpha: false,
-      powerPreference: this.phone ? 'default' : 'high-performance',
-    })
-    this.renderer.autoClear = false
-    this.renderer.shadowMap.enabled = true
-    this.renderer.shadowMap.type = T.PCFSoftShadowMap
-    this.renderer.shadowMap.autoUpdate = false
-    this.cast.add(this.flash)
+    this.renderer = this.createRenderer(canvas)
+    this.cast.add(this.flash, this.beam, this.beam.target)
     this.resize()
+  }
+  private createRenderer(canvas: HTMLCanvasElement, safe = false) {
+    // A browser can decline a multisampled, high-power context and still
+    // have room for an ordinary one. Negotiate before Three takes ownership.
+    const light = safe || this.prefs.quality === 0
+    const preferred = canvas.getContext('webgl2', {
+      antialias: !light && (!this.phone || this.prefs.quality === 2),
+      alpha: false,
+      powerPreference: light || this.phone ? 'default' : 'high-performance',
+    })
+    const context = preferred ?? canvas.getContext('webgl2', { antialias: false })
+    if (!context || context.isContextLost()) throw new Error('WebGL 2 unavailable')
+    if (!preferred) this.recover()
+    const renderer = new T.WebGLRenderer({ canvas, context })
+    renderer.autoClear = false
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = T.PCFSoftShadowMap
+    renderer.shadowMap.autoUpdate = false
+    return renderer
+  }
+  reconnect(canvas: HTMLCanvasElement) {
+    // Keep the current town, driver, effects and game clock. Three uploads
+    // their geometry and textures again on the first draw of the new canvas.
+    const next = this.createRenderer(canvas, true)
+    this.renderer.dispose()
+    this.renderer = next
   }
   private stage(layout: Layout) {
     let stage = this.stages.get(layout)
@@ -65,30 +94,35 @@ export class View {
       stage = { scene, environment }
       this.stages.set(layout, stage)
     }
+    if (!stage.environment.ground.loaded) stage.environment.ground.setDetail(this.quality)
     return stage
   }
   prepare(layout = ARENAS[this.prefs.location], world?: Game['world']) {
     // Build both sides before the drive. Crossing at highway speed should
     // only switch the active scene, not construct a town inside a frame.
-    if (world)
-      for (const region of world.regions) this.stage(region.layout).environment.prepareCounty(region.plan)
+    if (!world) {
+      // Single-town modes don't cross the pass. Release their inactive
+      // pavement and reflection before allocating the next town's atlas.
+      for (const [key, stage] of this.stages) if (key !== layout) stage.environment.ground.unload()
+    } else for (const region of world.regions) this.stage(region.layout).environment.prepareCounty(region.plan)
     const stage = this.stage(layout)
     this.scene = stage.scene
     this.env = stage.environment
     this.scene.add(this.cast)
   }
   reset() {
-    this.boom = 1
+    this.boom = this.shoulder = 1
     this.fx.reset()
     this.crowd.reset()
   }
   leave() {
     this.reset()
-    if (!this.phone) return
-    // A visit to the title screen ends the run. Release the large GPU
-    // surfaces then, keeping both towns resident during the actual drive.
+    // The title and challenge lists are entirely 2D. Release the two
+    // pavement atlases, mirrors, shadow surface and multisampled frame.
+    // Keep the town meshes for the next run and both towns while driving.
     this.sunMap.dispose()
-    for (const { environment } of this.stages.values()) environment.ground.disposeTargets()
+    for (const { environment } of this.stages.values()) environment.ground.unload()
+    if (!this.renderer.getContext().isContextLost()) this.renderer.setDrawingBufferSize(1, 1, 1)
   }
   recover() {
     // Resume on the lightest preset without changing the player's saved
@@ -109,7 +143,8 @@ export class View {
       if (this.recoveredFrom === undefined) this.scale = 1
       this.durations = []
       this.quality = q
-      for (const { environment } of this.stages.values()) environment.ground.setDetail(q)
+      for (const { environment } of this.stages.values())
+        if (environment.ground.loaded) environment.ground.setDetail(q)
     }
     const size = q === 2 ? 2048 : q === 0 ? 1 : this.phone ? 768 : w < 900 ? 1024 : 1536
     this.sunMap.setSize(size, size)
@@ -144,10 +179,10 @@ export class View {
   }
   draw(g: Game, dt: number, events: GameEvent[]) {
     if (this.renderer.getContext().isContextLost()) return
-    if (this.env?.arena !== g.layout) {
+    if (!g.strip && this.env?.arena !== g.layout) {
       this.fx.reset()
       this.crowd.reset()
-      this.prepare(g.layout)
+      this.prepare(g.layout, g.world)
     }
     const env = this.env!,
       p = g.player,
@@ -159,15 +194,17 @@ export class View {
     const walk = motion ? p.move * (1 - p.aim * 0.7) : 0
     const shake = motion ? p.shake : 0
     const base =
-      this.prefs.fov +
-      Math.max(0, (1.2 - cam.aspect) * 17) +
-      (motion ? 4.5 * p.sprint + (6 * p.dash) / 0.157 : 0)
+      this.prefs.fov + Math.max(0, (1.2 - cam.aspect) * 17) + (motion ? 4.5 * p.run + (6 * p.dash) / 0.157 : 0)
     cam.fov = base / (1 + (g.gun.zoom - 1) * p.aim)
-    cam.position.set(p.x, g.eye.y + Math.cos(2 * p.bob) * 0.026 * walk + 0.017 * Math.sin(t * 82) * shake, p.z)
+    cam.position.set(
+      p.x,
+      g.eye.y + Math.cos(2 * p.bob - 0.39) * (0.014 + 0.011 * p.run) * walk + 0.017 * Math.sin(t * 82) * shake,
+      p.z,
+    )
     cam.rotation.set(
       p.pitch + (motion ? 0.011 * p.kick : 0) + shake * 0.012 * Math.sin(t * 88),
       p.yaw + shake * 0.012 * Math.cos(t * 116),
-      0.007 * walk * Math.cos(p.bob) + 0.016 * shake * Math.cos(t * 70),
+      0.005 * walk * Math.cos(p.bob) + (motion ? 0.013 * p.bank : 0) + 0.016 * shake * Math.cos(t * 70),
       'YXZ',
     )
     const inside = g.vehicle && g.cockpit && !g.rearView
@@ -187,22 +224,27 @@ export class View {
     } else if (g.vehicle) {
       const car = g.vehicle,
         speed = Math.min(1, Math.abs(car.speed) / car.topSpeed)
-      const high = car.kind === 'van' ? 0.98 : 0
+      const high = Math.max(0, car.h - 1.53) + (car.armed ? 0.38 : 0)
       cam.fov = clamp(base - 6, 62, 80) + (motion ? speed * 5 + this.boostZoom * 4 : 0)
-      const back = 5.76 + high + speed * 0.57
+      const back = 5.76 + high + speed * 0.57 + (g.strip?.death ? 1.75 : g.strip?.rival ? 1.36 : 0)
       const yaw = g.cameraYaw,
         tilt = g.rearView ? 0 : p.pitch
       const anchor = { x: p.x, y: 1.52 + high + car.air * 0.8 + (g.race ? 0.66 : 0), z: p.z }
       const arm = { x: Math.sin(yaw) * back, y: 1.54 + speed * 0.32 - tilt * 3, z: Math.cos(yaw) * back }
       // Pull in immediately at a wall. Ease back out when the road opens up.
-      const limit = g.arena.trace(anchor, arm, 1, 0.23, false).t
+      const limit = g.strip ? 1 : g.arena.trace(anchor, arm, 1, 0.23, false).t
       if (g.rearView !== this.reversingView || !motion) this.boom = 1
       this.reversingView = g.rearView
       const fraction = (this.boom = Math.min(limit, 1 - (1 - this.boom) * Math.exp(-dt * 8)))
       const lift = Math.min(2.35, (1 - fraction) * 4)
       const rise = { x: arm.x * fraction, y: arm.y * fraction + lift, z: arm.z * fraction }
-      const clear = g.arena.trace(anchor, rise, 1, 0.19, false).t
+      const clear = g.strip ? 1 : g.arena.trace(anchor, rise, 1, 0.19, false).t
       cam.position.set(p.x + rise.x * clear, anchor.y + rise.y * clear, p.z + rise.z * clear)
+      if (g.strip?.rival && !g.rearView) cam.position.x += 1.69
+      if (g.strip?.death) {
+        cam.position.y += 0.78
+        cam.position.x += clamp((-300 - car.x) * 0.21, -1, 1)
+      }
       const pitch = -Math.atan2(
         cam.position.y - 0.94 - high * 0.52 - car.air * 0.57 - (g.race ? 0.48 : 0),
         back * fraction * clear + 2.72 * fraction + 0.57,
@@ -220,17 +262,58 @@ export class View {
       cam.rotation.x += d.tilt * (inside ? 0.38 : 0.16)
       cam.fov += d.jolt * 8 * Math.cos(d.time * 21)
     }
+    let third = g.thirdPerson && !g.vehicle && !(g.gun.id === 'needle' && p.aim > 0.82)
+    if (third) {
+      const eye = g.eye,
+        forward = g.direction
+      const range = 3.18 - p.aim * 1.76,
+        side = 0.91 - 0.39 * p.aim
+      const offset = {
+        x: -range * forward.x + Math.cos(p.yaw) * side,
+        y: 0.43 - range * forward.y,
+        z: -range * forward.z - Math.sin(p.yaw) * side,
+      }
+      const limit = g.arena.trace(eye, offset, 1, 0.19).t
+      this.shoulder = Math.min(limit, 1 - (1 - this.shoulder) * Math.exp(-dt * 9))
+      third = this.shoulder * range > 0.68
+      if (third) {
+        cam.position.set(
+          eye.x + offset.x * this.shoulder,
+          eye.y + offset.y * this.shoulder + 0.032 * walk * Math.cos(p.bob * 2 - 0.45),
+          eye.z + offset.z * this.shoulder,
+        )
+        const at = g.focusPoint()
+        cam.lookAt(at.x, at.y, at.z)
+        cam.fov = clamp(base - 6 - 10 * p.aim, 56, 87)
+      }
+    } else this.shoulder = 1
+    if (this.survivor) this.survivor.root.visible = third
+    cam.far = g.strip ? 345 : 180
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
+    if (g.strip) {
+      const sc = (this.strip ??= new StripView(this.sunMap)).draw(g.strip, g.cars, cam, t)
+      renderer.shadowMap.enabled = this.quality !== 0
+      renderer.shadowMap.needsUpdate = true
+      renderer.clear()
+      renderer.render(sc, cam)
+      if (inside && g.vehicle)
+        (this.cabin ??= new Cabin()).draw(renderer, g.vehicle, cam.aspect, sc, t, this.quality)
+      return
+    }
     this.arms.pose(g, cam.aspect, motion, dt)
-    const start = this.arms.muzzle(cam)
+    this.fists(g, cam.aspect)
+    const start = third ? (this.survivor ??= new Survivor(this.cast)).pose(g) : this.arms.muzzle(cam)
+    aimBeam(this.beam, g, this.prefs.lights)
     this.flash.position.copy(start)
     this.flash.intensity = g.flash * 121
     this.flash.color.set(g.slot >= 7 ? g.gun.color : 0xffa444)
     for (const e of events) this.fx.event(e, start, g, this.prefs.gore)
     this.roadProps.draw(g.race, t)
+    this.objectives.draw(g.challenge, cam.position, t)
     this.traffic.draw(g.world, cam.position, t)
-    this.crowd.update(g.enemies, t, g.wave, g.waveTime, g.arena.theme === 'cinema')
+    this.people.draw(g, cam, this.quality)
+    this.crowd.update(g.enemies, t, g.wave, g.waveTime, g.arena.theme === 'cinema', this.prefs.gore)
     this.fx.update(g, dt, this.prefs.gore, start)
     env.update(
       cam,
@@ -254,6 +337,6 @@ export class View {
     renderer.render(this.scene, cam)
     if (inside && g.vehicle)
       (this.cabin ??= new Cabin()).draw(renderer, g.vehicle, cam.aspect, this.scene, t, this.quality)
-    if (!g.vehicle) this.arms.render(renderer)
+    if (!g.vehicle && !third) this.arms.render(renderer)
   }
 }

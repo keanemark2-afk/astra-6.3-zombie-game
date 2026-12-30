@@ -98,8 +98,8 @@ function cabinets(s: Shapes, t: Shapes) {
 
 export function westVenue(scene: T.Scene, arcade: boolean) {
   const { x, halfWidth: w, halfDepth: d, doorway: gap, roof } = WEST
-  const s = new Shapes(),
-    t = new Shapes(),
+  const s = Shapes.scenery(),
+    t = Shapes.scenery(),
     r = rng(7794)
   const hot = arcade ? 0xff2892 : 0xff442a,
     cool = arcade ? 0x5df6ff : 0x54ffd4
@@ -225,7 +225,7 @@ export function westVenue(scene: T.Scene, arcade: boolean) {
   )
   ring.rotation.x = -Math.PI / 2
   marker.add(ring)
-  const ticks = new Shapes()
+  const ticks = Shapes.scenery()
   for (let i = 0; i < 32; i++)
     ticks.at(0, 0, 0, (TAU * i) / 32, () => {
       ticks.box(0, 0.005, VAULT.radius - 0.23, 0.063, 0.012, i % 4 ? 0.12 : 0.27, mint)

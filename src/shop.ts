@@ -57,6 +57,10 @@ export const prices: Record<GunID, number> = {
   coyote: 240,
   breach: 340,
   volta: 525,
+  swift: 100,
+  glacier: 280,
+  halo: 390,
+  lance: 465,
 }
 export const resale = (id: GunID) => Math.floor(prices[id] / 2)
 

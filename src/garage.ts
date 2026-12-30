@@ -1,5 +1,8 @@
 import {
   catalog,
+  makes,
+  additions,
+  setups,
   isExotic,
   premium,
   newTune,
@@ -10,10 +13,12 @@ import {
   type Make,
   type Tune,
 } from './collection'
+import type { Ride } from './challenges'
 import type { Career } from './career'
 import type { Game } from './game'
 import { jobs, races } from './jobs'
 import { icon } from './identity'
+import { Workshop, tuningButton } from './workshop'
 import { Showroom } from './showroom'
 import { mod } from './math'
 import type { WebGLRenderer } from 'three'
@@ -38,8 +43,8 @@ const titles = (name: string) => [name.split(' ')[0], name.slice(name.indexOf(' 
 function graph(id: Make, t: Tune) {
   const s = stats(id, t)
   const bars: [string, string, number][] = [
-    ['Top speed', Math.round(s.speed * 1.9 * 3.6) + ' km/h', s.speed / 53],
-    ['Launch', s.thrust.toFixed(1), s.thrust / 32],
+    ['Speed rating', Math.round(s.speed * 1.9 * 3.6) + ' km/h', s.speed / 53],
+    ['Launch', (s.thrust * 1.14).toFixed(1) + ' m/s²', s.thrust / 32],
     ['Handling', s.turn.toFixed(2), s.turn / 3.55],
     ['Boost', (s.duration / 0.275).toFixed(1) + ' s', s.duration / 1.75],
     ['Impact', s.mass.toFixed(2) + '×', s.mass / 3.23],
@@ -54,7 +59,7 @@ function graph(id: Make, t: Tune) {
           '</b><span>' +
           value +
           '</span><i><em style="width:' +
-          Math.round(ratio * 100) +
+          Math.round((100 * ratio) / (0.47 + ratio)) +
           '%"></em></i></div>',
       )
       .join('') +
@@ -92,12 +97,16 @@ export class GarageMenu {
   private frame?: HTMLElement
   private lastPage?: ClubPage
   private swatch = 0
+  private setup = 0
+  private loan = false
+  workshop?: Workshop
   constructor(
     private root: HTMLElement,
     private career: Career,
   ) {}
-  open(page: ClubPage, g?: Game) {
+  open(page: ClubPage, g?: Game, trial?: Ride) {
     this.game = g
+    this.workshop = undefined
     const repair = g?.atGarage && g.inBayCar?.damage.wear
     if (g?.atGarage) g.checkIn()
     this.id = page === 'dealer' ? 'f40' : (g?.world?.order ?? this.career.active)
@@ -106,7 +115,13 @@ export class GarageMenu {
     this.page = page
     this.message = repair ? 'Repairs complete. Boost refilled. No charge.' : ''
     this.lastPage = undefined
-    this.swatch = 0
+    this.swatch = this.setup = 0
+    this.loan = !!trial
+    if (trial) {
+      this.id = trial.make
+      this.swatch = trial.tune.paint
+      this.setup = trial.tune.setup
+    }
     this.stage ??= new Showroom()
     this.render()
   }
@@ -119,21 +134,42 @@ export class GarageMenu {
     this.stage!.render(renderer, this.frame.getBoundingClientRect(), dt, motion && !this.dragging)
   }
   get list(): Make[] {
-    return this.page === 'dealer' ? premium : this.career.owned
+    return this.loan ? makes : this.page === 'dealer' ? premium : this.career.owned
   }
-  private get tune() {
-    return this.career.tune(this.id) ?? { ...newTune(), paint: this.swatch }
+  get tune() {
+    const owned = this.career.tune(this.id)
+    // A loan can use unlocked parts without repainting or retuning the player's car.
+    if (owned && !this.loan) return owned
+    return { ...(owned ?? newTune()), paint: this.swatch, setup: this.setup }
   }
   change(action: string, index: number) {
     const c = this.career,
       g = this.game
     this.message = ''
+    const defaults = () => {
+      this.swatch = this.loan ? (c.tune(this.id)?.paint ?? 0) : 0
+      if (!this.loan) this.setup = 0
+      if (this.workshop) this.workshop = new Workshop(c, this.id)
+    }
     switch (action) {
+      case 'club-track':
+        if (this.page === 'garage' && c.owns(this.id)) {
+          this.workshop = new Workshop(c, this.id)
+          this.workshop.tab = 3
+        }
+        break
+      case 'club-workshop':
+        if (this.page === 'garage' && !this.loan && c.owns(this.id))
+          this.workshop = this.workshop ? undefined : new Workshop(c, this.id)
+        break
       case 'club-tab':
+        this.workshop = undefined
+        if (this.loan && tabs[index] === 'dealer') break
+        this.loan = false
         this.page = tabs[index]
         if (this.page === 'dealer' && !isExotic(this.id)) this.id = 'f40'
         if (this.page !== 'dealer' && !c.owns(this.id)) this.id = c.active
-        this.swatch = 0
+        this.swatch = this.setup = 0
         break
       case 'club-prev':
       case 'club-next':
@@ -143,22 +179,31 @@ export class GarageMenu {
         )
         if (this.page === 'jobs') this.job = index
         else this.id = this.list[index]
-        this.swatch = 0
+        defaults()
         break
       case 'club-pick':
         if (this.page === 'jobs') this.job = index
         else this.id = this.list[index]
-        this.swatch = 0
+        defaults()
+        break
+      case 'club-setup':
+        if (!setups[index]) return
+        if (!this.loan && c.owns(this.id)) {
+          c.configure(this.id, index)
+          g?.updateTune(this.id)
+        } else this.setup = index
+        this.message = setups[index].info
         break
       case 'club-paint':
-        if (c.owns(this.id)) {
+        if (!this.loan && c.owns(this.id)) {
           c.respray(this.id, index)
           g?.updateTune(this.id)
         } else this.swatch = index
         break
       case 'club-buy':
-        if (c.buy(this.id)) {
+        if (!this.loan && c.buy(this.id)) {
           c.respray(this.id, this.swatch)
+          c.configure(this.id, this.setup)
           this.page = 'garage'
           this.message = title(this.id) + ' added to your garage'
         }
@@ -171,12 +216,56 @@ export class GarageMenu {
         }
         break
       }
+      case 'club-bench':
+      case 'club-scenery':
+      case 'club-place':
+      case 'club-mix':
+      case 'club-scenery-reset':
+      case 'club-course':
+      case 'club-gun':
+      case 'club-power':
+      case 'club-mount':
+      case 'club-detach':
+      case 'club-adjust':
+      case 'club-reset':
+      case 'club-part':
+      case 'club-install':
+      case 'club-step':
+      case 'club-latest':
+      case 'club-stock':
+      case 'club-ratio':
+        if (this.workshop) {
+          this.message = this.workshop.change(action, index)
+          if (this.message) g?.updateTune(this.id)
+        }
+        break
       case 'club-cancel':
         g?.finishJob()
         this.message = 'Job cancelled'
         break
     }
     this.render()
+  }
+  private presets() {
+    if (this.page === 'jobs') return ''
+    return (
+      '<div class="club-setup" role="group" aria-label="Drive setup">' +
+      setups
+        .map(
+          ({ name, info }, i) =>
+            '<button data-action="club-setup" data-index="' +
+            i +
+            '" title="' +
+            info +
+            '"' +
+            flag(i === this.tune.setup) +
+            '>' +
+            name +
+            '</button>',
+        )
+        .join('') +
+      '</div>'
+    )
   }
   private swatches() {
     const selected = this.tune.paint
@@ -210,6 +299,7 @@ export class GarageMenu {
     return (
       '<div class="kits">' +
       upgrades
+        .slice(0, 4)
         .map(({ name, info, id: key }, i) => {
           const price = c.cost(id, i)
           return (
@@ -220,11 +310,11 @@ export class GarageMenu {
             '><div><strong>' +
             name +
             '<i>' +
-            [1, 2, 3].map((n) => '<b class="' + (t[key] >= n ? 'lit' : '') + '"></b>').join('') +
+            (t[key] ? '<b class="lit">Lv ' + t[key] + '</b>' : '') +
             '</i></strong><small>' +
             info +
             '</small></div><em>' +
-            (price ? fmt(price) : 'Max') +
+            fmt(price) +
             '</em></button>'
           )
         })
@@ -236,6 +326,7 @@ export class GarageMenu {
     const id = this.id,
       c = this.career,
       g = this.game
+    if (this.workshop) return this.workshop.panel()
     const [brand, name] = titles(title(id))
     const tune = this.tune
     const active = g?.world?.job
@@ -288,16 +379,23 @@ export class GarageMenu {
         graph(id, tune) +
         this.swatches() +
         '<div class="club-cta">' +
-        (owned
-          ? offer('club-tune', 'View in garage')
-          : offer('club-buy', 'Buy &nbsp; / &nbsp; ' + fmt(price), c.credits < price) +
-            (c.credits < price
-              ? '<button data-action="club-tab" data-index="2" class="earn">Earn ' +
-                fmt(price - c.credits) +
-                ' more ' +
-                icon('right') +
-                '</button>'
-              : '')) +
+        (!g
+          ? '<button class="club-trial" data-action="club-trial">' +
+            icon('play') +
+            'Try free in Roadkill Rally</button>'
+          : '') +
+        (this.loan
+          ? offer('club-choose', 'Select for rally')
+          : owned
+            ? offer('club-tune', 'View in garage')
+            : offer('club-buy', 'Buy &nbsp; / &nbsp; ' + fmt(price), c.credits < price) +
+              (c.credits < price
+                ? '<button data-action="club-tab" data-index="2" class="earn">Earn ' +
+                  fmt(price - c.credits) +
+                  ' more ' +
+                  icon('right') +
+                  '</button>'
+                : '')) +
         '</div>'
       )
     const spec = stats(id, tune)
@@ -306,10 +404,11 @@ export class GarageMenu {
       '<div class="purse"><span>' +
       Math.round(spec.speed * 6.84) +
       ' km/h</span><span>' +
-      (spec.duration / 0.275).toFixed(1) +
-      's boost</span><span>' +
+      (spec.thrust * 1.14).toFixed(1) +
+      ' m/s²</span><span>' +
       spec.mass.toFixed(2) +
       '× hit</span></div>' +
+      tuningButton() +
       this.upgrades() +
       this.swatches() +
       '<div class="club-cta">' +
@@ -339,13 +438,15 @@ export class GarageMenu {
           const name = job ? j.name : title(id)
           const note = job
             ? j.title
-            : c.owns(id)
-              ? c.active === id
-                ? 'Active'
-                : 'Owned'
-              : isExotic(id)
-                ? fmt(showroom[id].price)
-                : ''
+            : this.loan
+              ? 'Free'
+              : c.owns(id)
+                ? c.active === id
+                  ? 'Active'
+                  : 'Owned'
+                : isExotic(id)
+                  ? fmt(showroom[id].price)
+                  : ''
           return (
             '<button data-action="club-pick" data-index="' +
             i +
@@ -354,7 +455,9 @@ export class GarageMenu {
             '"' +
             flag(job ? i === this.job : id === this.id) +
             '><small>' +
-            String(i + 1).padStart(2, '0') +
+            (!job && Object.hasOwn(additions, id) && !c.owns(id)
+              ? '<b class="club-new">New</b>'
+              : String(i + 1).padStart(2, '0')) +
             ' &nbsp; / &nbsp; ' +
             note +
             '</small><strong>' +
@@ -369,6 +472,7 @@ export class GarageMenu {
   render() {
     const c = this.career,
       g = this.game
+    const panelScroll = this.workshop ? this.root.querySelector<HTMLElement>('.tuning aside')?.scrollTop : 0
     const old = this.root.querySelector<HTMLElement>('.club-cards')
     const scroll = old && this.lastPage === this.page ? old.scrollLeft : 0
     const focus = document.activeElement as HTMLElement
@@ -381,20 +485,25 @@ export class GarageMenu {
     const info = !c.saved
       ? 'Browser storage unavailable. This collection lasts until reload.'
       : this.message ||
-        (this.page === 'jobs'
-          ? 'Zombies pay 13+ CR. Pass close for 12 CR or finish a drift for up to 60 CR.'
-          : this.page === 'dealer'
-            ? 'Purchases and upgrades stay in this browser.'
-            : g?.world?.job
-              ? 'Finish or abandon the active job to use the tow truck.'
-              : g?.canTow && g.vehicle?.damage.wear
-                ? 'Tow ' + g.vehicle.model.name + ' for a free repair or drive into the garage.'
-                : g && !g.atGarage
-                  ? 'Route to the garage for assisted braking. Stop for a free tow.'
-                  : 'Bring street cars into either garage to keep them.')
+        (this.workshop
+          ? this.workshop.tip
+          : this.page === 'jobs'
+            ? 'Zombies pay 13+ CR. Pass close for 12 CR or finish a drift for up to 60 CR.'
+            : this.page === 'dealer'
+              ? this.loan
+                ? 'Free loan. Rally paint and setup leave your garage unchanged.'
+                : 'Purchases and upgrades stay in this browser.'
+              : g?.world?.job
+                ? 'Finish or abandon the active job to use the tow truck.'
+                : g?.canTow && g.vehicle?.damage.wear
+                  ? 'Tow ' + g.vehicle.model.name + ' for a free repair or drive into the garage.'
+                  : g && !g.atGarage
+                    ? 'Follow the arrow and brake in the garage. Stop for a free tow.'
+                    : 'Bring street cars into either garage to keep them.')
     this.root.innerHTML =
       '<main class="club ' +
       this.page +
+      (this.workshop ? ' tuning' : '') +
       '"><div class="club-top"><div class="club-title">' +
       icon('burst') +
       'Motor club</div>' +
@@ -407,7 +516,7 @@ export class GarageMenu {
             '"' +
             flag(this.page === tabs[i]) +
             '>' +
-            label +
+            (this.loan && tabs[i] === 'dealer' ? 'Rally cars' : label) +
             '</button>',
         )
         .join('') +
@@ -417,30 +526,38 @@ export class GarageMenu {
       icon('cross') +
       '</button></div>' +
       '<div class="club-view" aria-label="Drag to rotate the vehicle"></div>' +
-      '<div class="club-tag">' +
-      (this.page === 'jobs'
-        ? (g?.vehicle?.model.name ?? title(c.active))
-        : this.page === 'garage'
-          ? c.owned.length + ' / 17 collected'
-          : 'Showroom   /   10 cars') +
-      condition +
-      '</div>' +
+      (this.page === 'garage' && !this.workshop
+        ? '<button class="club-tag track-link" data-action="club-track">' +
+          icon('trophy') +
+          ' Drag &amp; highway</button>'
+        : '<div class="club-tag">' +
+          (this.page === 'jobs'
+            ? (g?.vehicle?.model.name ?? title(c.active))
+            : this.page === 'garage'
+              ? c.owned.length + ' / ' + makes.length + ' collected'
+              : (this.loan ? 'Rally   /   ' : 'Showroom   /   ') + this.list.length + ' cars') +
+          condition +
+          '</div>') +
       '<div class="club-orbit">' +
       icon('swap') +
       ' <span>Drag to rotate</span></div>' +
+      this.presets() +
       '<aside>' +
       this.details() +
       '</aside>' +
-      '<div class="club-foot"><button data-action="club-prev" aria-label="Previous">' +
-      icon('left') +
-      '</button>' +
-      this.cards() +
-      '<button data-action="club-next" aria-label="Next">' +
-      icon('right') +
-      '</button></div>' +
+      (this.workshop
+        ? this.workshop.compare()
+        : '<div class="club-foot"><button data-action="club-prev" aria-label="Previous">' +
+          icon('left') +
+          '</button>' +
+          this.cards() +
+          '<button data-action="club-next" aria-label="Next">' +
+          icon('right') +
+          '</button></div>') +
       '<div class="club-tip" role="status">' +
       info +
       '</div></main>'
+    if (panelScroll) this.root.querySelector<HTMLElement>('.tuning aside')!.scrollTop = panelScroll
     const frame = (this.frame = this.root.querySelector<HTMLElement>('.club-view')!)
     this.dragging = undefined
     frame.onpointerdown = (e) => {
@@ -457,22 +574,38 @@ export class GarageMenu {
     frame.onlostpointercapture = () => {
       this.dragging = undefined
     }
-    const cards = this.root.querySelector<HTMLElement>('.club-cards')!
-    cards.scrollLeft = scroll
-    cards.onwheel = (e) => {
-      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-        cards.scrollLeft += e.deltaY
-        e.preventDefault()
+    const cards = this.root.querySelector<HTMLElement>('.club-cards')
+    if (cards) {
+      cards.scrollLeft = scroll
+      cards.onwheel = (e) => {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          cards.scrollLeft += e.deltaY
+          e.preventDefault()
+        }
       }
+      const selectedCard = cards.querySelector<HTMLElement>('[aria-pressed=true]')!
+      selectedCard.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
-    const selectedCard = cards.querySelector<HTMLElement>('[aria-pressed=true]')!
-    selectedCard.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     const ref = keep
       ? this.root.querySelector<HTMLButtonElement>(
           '[data-action="' + keep + '"]' + (idx ? '[data-index="' + idx + '"]' : ''),
         )
       : null
-    if (keep?.startsWith('club-') && ref && !ref.disabled) ref.focus({ preventScroll: true })
+    if (this.workshop?.choosing)
+      this.root
+        .querySelector<HTMLButtonElement>('.scenery-places [aria-pressed=true]')
+        ?.focus({ preventScroll: true })
+    else if (
+      this.workshop &&
+      this.workshop.tab === 3 &&
+      (keep === 'club-place' || keep === 'club-scenery-reset')
+    )
+      this.root.querySelector<HTMLButtonElement>('.scenery-row button')?.focus({ preventScroll: true })
+    else if (keep?.startsWith('club-') && ref && !ref.disabled) ref.focus({ preventScroll: true })
+    else if (this.workshop)
+      this.root
+        .querySelector<HTMLButtonElement>('.work-grid [aria-pressed=true],.bench-header [aria-pressed=true]')
+        ?.focus({ preventScroll: true })
     this.lastPage = this.page
     this.stage!.select(car?.kind ?? this.id, car?.tune ?? this.tune, current?.damage)
   }

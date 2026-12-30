@@ -621,3 +621,61 @@ body[data-mode='garage'] #screen {
 .route-map .garage-pin:disabled {
   opacity: 0.61;
 }
+.club-new {
+  color: #ffce79;
+  font-weight: 700;
+}
+.club-setup {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  position: absolute;
+  right: calc(var(--right) + 5.9vw);
+  bottom: 22.1vh;
+  width: min(35vw, 66vh);
+  background: #020b16dc;
+  border: 1px solid #afdcff40;
+  transform: skewX(-5deg);
+}
+.club-setup button {
+  font-size: clamp(12px, 2vh, 28px);
+  height: clamp(30px, 4.8vh, 70px);
+  color: #d0dce4;
+  padding: 0;
+}
+.club-setup button:hover {
+  background: #1d4357;
+}
+#screen .club-setup button[aria-pressed='true'] {
+  color: #081724;
+  background: var(--teal);
+}
+#screen .club-setup button[data-index='3'][aria-pressed='true'] {
+  background: var(--amber);
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .club-setup {
+    bottom: 20.3vh;
+    width: 42vw;
+  }
+  .club-orbit {
+    display: none;
+  }
+  .club-setup button {
+    height: 6.7vh;
+  }
+}
+@media (orientation: portrait) {
+  .club-setup {
+    left: 3.8vw;
+    right: 3.8vw;
+    width: auto;
+    bottom: 61vh;
+  }
+  .club-setup button {
+    height: 3.9vh;
+    font-size: clamp(13px, 1.8vh, 25px);
+  }
+  .club:not(.jobs) .club-view {
+    bottom: 64vh;
+  }
+}

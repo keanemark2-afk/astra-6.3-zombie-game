@@ -1,3 +1,4 @@
+import { freewaySection, regions } from './routes'
 import { WEST } from './west'
 import { clamp, type Pt } from './math'
 
@@ -10,10 +11,19 @@ export const exitZ = 10.05,
 export const junction = { x: WEST.edge + 2, z: exitZ }
 export const mileage = (x: number) => Math.max(0, WEST.edge - x)
 export function lane(x: number) {
-  const d = mileage(x) % stretch
+  const distance = mileage(x),
+    d = distance % stretch
   if (d < 96 || d > 672) return exitZ
   const a = ((d - 96) * Math.PI) / 288
-  return exitZ + 20 * Math.sin(a) ** 3 + 4 * Math.sin(a * 2) ** 3
+  // Every stretch joins a straight with the same tangent. Wide bends,
+  // alternating S bends and a long sweep vary the sight lines.
+  const i = Math.floor(distance / stretch) % 4
+  const s = Math.sin(a) ** 3,
+    k = Math.sin(2 * a) ** 3
+  if (i === 1) return exitZ - 15 * s + 5 * k
+  if (i === 2) return exitZ + 19 * Math.sin(a / 2) ** 3 - 4 * s
+  if (i === 3) return exitZ + 10 * s - 8 * k
+  return exitZ + 20 * s + 4 * k
 }
 export const slope = (x: number) => lane(x + 0.5) - lane(x - 0.5)
 export function rail(p: Pt & { yaw: number; w: number; l: number }) {
@@ -30,5 +40,5 @@ export function stayOnRoad(p: Pt, radius: number) {
   const z = lane(p.x)
   p.z = clamp(p.z, z - shoulder + radius, z + shoulder - radius)
 }
-export const districts = ['SALT FLATS', 'RED ROCK PASS', 'STARLIGHT BRIDGE', 'NEON VALLEY']
-export const districtAt = (x: number) => districts[Math.floor(mileage(x) / 192) % districts.length]
+export const districtAt = (x: number, cinema = false) =>
+  regions[freewaySection(Math.floor(mileage(x) / 96), cinema).zone].name.toUpperCase()

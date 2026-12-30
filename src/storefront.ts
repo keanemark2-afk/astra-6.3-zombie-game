@@ -6,8 +6,8 @@ import { STORE } from './shop'
 // Local +Z points out into the courtyard. The back wall is the origin.
 export function storefront(scene: T.Scene) {
   const group = new T.Group(),
-    s = new Shapes(),
-    t = new Shapes()
+    s = Shapes.scenery(),
+    t = Shapes.scenery()
   const { back, front, counter, halfWidth: w } = STORE,
     depth = back - front,
     desk = back - counter

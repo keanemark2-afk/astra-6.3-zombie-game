@@ -13,6 +13,7 @@ type TickAction =
   | 'previous'
   | 'next'
   | 'back'
+  | 'lights'
   | 'mute'
   | 'screen'
 export class Controls {
@@ -24,7 +25,8 @@ export class Controls {
   private shooting = false
   private tapped = false
   private pendingDash = false
-  private laneTap = 0
+  private punch = false
+  private kick = false
   private horn = false
   private boost = false
   private pendingInteract = false
@@ -38,7 +40,7 @@ export class Controls {
   private locked = false
   private lastWheel = -1000
   constructor(
-    private canvas: HTMLCanvasElement,
+    private canvas: () => HTMLCanvasElement,
     private prefs: Options,
     private current: () => Game | undefined,
     private onAction: (s: TickAction) => void,
@@ -47,7 +49,7 @@ export class Controls {
     const game = this.current
     document.addEventListener('pointerlockchange', () => {
       const had = this.locked
-      this.locked = document.pointerLockElement === canvas
+      this.locked = document.pointerLockElement === this.canvas()
       if (this.locked) {
         this.drag = false
         if (!game()) document.exitPointerLock()
@@ -83,7 +85,9 @@ export class Controls {
         e.preventDefault()
         if (performance.now() - this.lastWheel > 144 && Math.abs(e.deltaY) > 1.1) {
           this.lastWheel = performance.now()
-          this.onAction(e.deltaY > 0 ? 'next' : 'back')
+          const g = game()
+          if (g?.vehicle?.tune.mount) g.switchMount(e.deltaY > 0 ? 0 : -1)
+          else this.onAction(e.deltaY > 0 ? 'next' : 'back')
         }
       },
       { passive: false },
@@ -99,25 +103,30 @@ export class Controls {
         e.preventDefault()
       this.keys.add(e.code)
       if (e.repeat) return
-      if (g.race) {
-        if (e.code === 'KeyD' || e.code === 'ArrowRight') this.laneTap = 1
-        if (e.code === 'KeyA' || e.code === 'ArrowLeft') this.laneTap = -1
-      }
+      if (e.code === 'KeyT' && !g.vehicle) g.toggleView()
+      if (e.code === 'KeyU') g.toggleFists()
+      if (e.code === 'KeyX') this.punch = true
+      if (e.code === 'KeyK') this.kick = true
       if (e.code === 'KeyV' && g.vehicle) {
         g.cockpit = !g.cockpit
         return
       }
       const slot = CODES.indexOf(e.code)
+      if (g.vehicle?.tune.mount && (e.code === 'KeyQ' || (slot >= 0 && slot < 3))) {
+        g.switchMount(e.code === 'KeyQ' ? 0 : slot + 1)
+        return
+      }
       if (slot >= 0) g.equip(slot)
       if (e.code === 'KeyC') g.cycleMelee()
       if (e.code === 'KeyQ') this.onAction('previous')
-      if (g.world && (e.code === 'KeyG' || e.code === 'KeyJ')) {
+      if ((g.world || g.strip) && (e.code === 'KeyG' || e.code === 'KeyJ')) {
         this.onAction(e.code === 'KeyG' ? 'club-open' : 'jobs')
         return
       }
       if (e.code === 'KeyR') this.pendingReload = true
       if (e.code === 'KeyF') this.tapped = true
       if (e.code === 'KeyH') this.horn = true
+      if (e.code === 'KeyL') this.onAction('lights')
       if (e.code === 'Space') this.pendingDash = true
       if (e.code === 'KeyE' && !g.atShop) this.pendingInteract = true
       if (e.code === 'KeyP' || e.code === 'Escape') this.onAction('pause')
@@ -168,18 +177,22 @@ export class Controls {
           if (game()?.canUse) this.pendingInteract = true
           else this.pendingDash = true
         }
+        if (action === 'fists') game()?.toggleFists()
         if (action === 'melee') game()?.cycleMelee()
         if (action === 'boost') this.boost = true
         if (action === 'horn') this.horn = true
         if (action === 'camera') {
           const g = game()
-          if (g?.vehicle) g.cockpit = !g.cockpit
+          g?.toggleView()
         }
         if (action === 'reload') this.pendingReload = true
         if (action === 'fire') this.shooting = this.tapped = true
-        if (action === 'switch') this.onAction('next')
+        if (action === 'switch') {
+          if (game()?.vehicle?.tune.mount) game()?.switchMount()
+          else this.onAction('next')
+        }
         if (action === 'zoom') {
-          if (game()?.vehicle || game()?.melee) this.aiming = this.tappedAim = true
+          if (game()?.vehicle || game()?.melee || game()?.unarmed) this.aiming = this.tappedAim = true
           else {
             this.zoomed = !this.zoomed
             btn?.classList.toggle('on', this.zoomed)
@@ -239,12 +252,13 @@ export class Controls {
   }
   capture() {
     if (this.touch || this.locked || this.controller.active) return
-    if (!this.canvas.requestPointerLock) {
+    const canvas = this.canvas()
+    if (!canvas.requestPointerLock) {
       this.drag = true
       return
     }
     try {
-      const promise = this.canvas.requestPointerLock()
+      const promise = canvas.requestPointerLock()
       promise?.catch(() => {
         this.drag = true
       })
@@ -253,9 +267,9 @@ export class Controls {
     }
   }
   release() {
+    this.punch = this.kick = false
     this.controller.reset()
     this.keys.clear()
-    this.laneTap = 0
     this.fingers.clear()
     this.centerStick()
     this.pendingDash =
@@ -270,7 +284,7 @@ export class Controls {
       this.tapped =
         false
     find('.zoom')?.classList.remove('on')
-    if (document.pointerLockElement === this.canvas) document.exitPointerLock()
+    if (document.pointerLockElement === this.canvas()) document.exitPointerLock()
     this.locked = false
   }
   private assist(g: Game, dt: number) {
@@ -307,10 +321,7 @@ export class Controls {
         (down('ArrowDown') - down('ArrowUp')) * delta * 0.68,
       )
     }
-    if (g.race) {
-      cmd.strafe = this.laneTap || cmd.strafe || down('ArrowRight') - down('ArrowLeft')
-      this.laneTap = 0
-    }
+    if (g.race && !cmd.strafe) cmd.strafe = down('ArrowRight') - down('ArrowLeft')
     cmd.forward -= this.stick.y
     cmd.strafe += this.stick.x
     cmd.sprint =
@@ -319,18 +330,31 @@ export class Controls {
     cmd.interact = this.pendingInteract
     cmd.reload = this.pendingReload
     cmd.fire = this.shooting || this.tapped || this.keys.has('KeyF')
-    cmd.brake = this.keys.has('Space') || (this.touch && !!g.vehicle && cmd.fire)
+    cmd.punch = this.punch || this.keys.has('KeyX')
+    cmd.kick = this.kick || this.keys.has('KeyK')
+    this.punch = this.kick = false
+    cmd.brake =
+      this.keys.has('Space') ||
+      (this.touch && !!g.vehicle && (!g.vehicle.tune.mount || (!!g.strip && !g.strip.death)) && cmd.fire) ||
+      (this.touch && [...this.fingers.values()].some((f) => f.action === 'handbrake'))
     cmd.boost = this.boost || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')
     cmd.horn = this.horn
     this.horn = false
-    if (this.zoomed && (g.vehicle || g.melee)) {
+    if (this.zoomed && (g.vehicle || g.melee || g.unarmed)) {
       this.zoomed = false
       find('.zoom')?.classList.remove('on')
     }
     cmd.aim = this.aiming || this.tappedAim || this.zoomed || this.keys.has('KeyZ')
     this.tapped = this.tappedAim = this.pendingDash = this.pendingInteract = this.pendingReload = false
     this.controller.poll(g, cmd, dt)
-    if (!g.vehicle && !g.melee && (this.touch || this.controller.active) && this.prefs.assist && cmd.fire)
+    if (
+      !g.vehicle &&
+      !g.melee &&
+      !g.fighting &&
+      (this.touch || this.controller.active) &&
+      this.prefs.assist &&
+      cmd.fire
+    )
       this.assist(g, dt)
     return cmd
   }

@@ -1,3 +1,5 @@
+import { Police } from './police'
+import { Neighbours } from './people'
 import { CINEMA, MOTEL, Flow, type Layout } from './arena'
 import {
   boundary,
@@ -37,6 +39,7 @@ function region(layout: Layout, plan: CountyPlan, cars: Car[], rand: () => numbe
   return {
     layout,
     arena,
+    neighbours: new Neighbours(arena, plan),
     panels,
     caches,
     plan,
@@ -49,6 +52,7 @@ function region(layout: Layout, plan: CountyPlan, cars: Car[], rand: () => numbe
 }
 
 export class World {
+  readonly police = new Police()
   readonly traffic = new Traffic()
   readonly drift = new Drift()
   readonly colliders: Car[] = []
@@ -63,6 +67,7 @@ export class World {
   readonly visited = new Set<string>()
   readonly encounters = new Map<string, number>()
   readonly navigation = new CountyPaths()
+  readonly policePaths = new CountyPaths()
   pin?: number
   index: number
   constructor(
@@ -98,6 +103,7 @@ export class World {
   refresh() {
     this.colliders.length = 0
     this.colliders.push(...this.cars, ...this.traffic.nearby)
+    for (const unit of this.police.units) this.colliders.push(unit.car)
     if (this.job?.kind === 'race') for (const r of this.job.rivals) this.colliders.push(r.car)
   }
   get here() {
@@ -114,6 +120,7 @@ export class World {
         c.recoil.z *= -1
       }
     }
+    this.police.cross()
     this.index = 1 - this.index
     this.traffic.nearby.length = 0
     if (this.job?.kind === 'race') this.job.place(this.index)
@@ -121,6 +128,7 @@ export class World {
     this.here.flow.refresh()
     this.here.bigFlow.refresh()
     this.navigation.reset()
+    this.policePaths.reset()
   }
   // The atlas keeps Sunset at the left even when the local frame changes.
   distance(p: Pt) {

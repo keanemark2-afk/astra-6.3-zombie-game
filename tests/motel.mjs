@@ -97,7 +97,7 @@ export async function motel(page) {
   assert.equal(views.up, 6.8)
   assert.ok(views.air > 8.3 && views.landing > -16.5)
   assert.equal(views.down, 0)
-  assert.equal(views.peaks.length, 31)
+  assert.equal(views.peaks.length, 35)
   assert.ok(views.peaks.every((p) => p > 0.2 && p < 1))
   // Check the real bindings as well as the fixed-step route above.
   await page.keyboard.press('p')

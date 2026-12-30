@@ -1,8 +1,9 @@
+import { roadInput } from './roadInput.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ARENAS } from '../src/arena'
 import { Game, idle, type Input } from '../src/game'
-import { lane, rail } from '../src/highway'
+import { lane, slope, rail } from '../src/highway'
 import { chargeLimit, type Marker } from '../src/overdrive'
 
 const dt = 1 / 90
@@ -32,15 +33,17 @@ for (const map of ARENAS)
     run(g, 330, { interact: true })
     assert.equal(g.vehicle, car)
     assert.ok(car.air > 2 && r.jumps === 1 && r.bolts === 3)
-    run(g, 90)
+    assert.equal(car.steer, 0)
+    const heading = car.yaw
+    for (let j = 0; j < 90; j++) run(g, 1, { strafe: roadInput(car, { lane, slope }, 2) })
     assert.equal(car.air, 0)
     assert.equal(r.chain, 5)
-    run(g, 1, { strafe: 1 })
-    run(g, 40)
-    assert.equal(r.target, 2)
-    assert.ok(Math.abs(car.z - lane(car.x) + 2) < 0.1)
+    assert.notEqual(car.yaw, heading)
     for (let i = 0; i < 8000 && g.phase === 'fight'; i++) {
-      run(g, 1, { strafe: Math.floor(i / 110) % 2 ? 1 : -1, boost: true })
+      const next = r.markers.find((m) => !m.passed && m.kind !== 'wall')
+      const enemy = g.enemies.find((z) => z.hp && z.x < car.x && (!next || z.x > next.x))
+      const offset = enemy ? enemy.z - lane(enemy.x) : next ? 6 - next.index * 4 : 0
+      run(g, 1, { strafe: roadInput(car, { lane, slope }, offset), boost: true })
       assert.ok(!rail(car))
       assert.ok(g.enemies.length < 20 && r.markers.length < 30)
     }

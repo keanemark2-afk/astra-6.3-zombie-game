@@ -1,3 +1,4 @@
+import type { Atmosphere } from './atmosphere'
 import { freeway } from './freeway'
 import { isVehicle } from './driving'
 import { circuitPaint } from './circuit'
@@ -22,6 +23,11 @@ uniform float night;
 uniform float cinema;
 uniform float alert;
 uniform float route;
+uniform vec3 tint;
+uniform vec3 haze;
+uniform vec3 horizon;
+uniform float fresh;
+uniform float straight;
 float n(vec2 uv){return texture2D(grain,uv/256.).r;}
 float clouds(vec2 p){
   float f=.52*n(p);p*=2.12;
@@ -32,6 +38,7 @@ float clouds(vec2 p){
 void main(){
   vec3 d=normalize(dir);
   vec3 sun=normalize(mix(vec3(.052,.335-night*.39,-1.),vec3(-1.,.206,-.16),route));
+  sun=normalize(mix(sun,vec3(-.24,.254,-1.),straight));
   float h=max(0.,d.y);
   float s=distance(d,sun);
   float west=pow(max(0.,dot(d,sun)),2.);
@@ -40,18 +47,22 @@ void main(){
   vec3 cold=mix(vec3(.91,.185,.18),vec3(.054,.061,.16),smoothstep(-.02,.44,h));
   cold=mix(cold,vec3(.011,.024,.078),smoothstep(.32,.85,h));
   vec3 col=mix(cold,warm,west);
+  vec3 local=mix(haze,tint,smoothstep(0.,.47,h));
+  col=mix(col,local,fresh*.84);
   col+=vec3(.56,.18,.015)*exp(-s*4.6);
   vec2 p=vec2(d.x*.65+d.z*1.72,d.y*2.84+d.z*.17)*8.;
   p.x+=secs*.035;
   float density=clouds(p+3.*clouds(.46*p));
   float m=smoothstep(.46,.75,density)*smoothstep(.02,.26,h);
   col=mix(col,mix(vec3(.19,.045,.112),vec3(.017,.015,.056),h)*(.31+west),m*.82);
+  col=mix(col,mix(tint*1.08,vec3(.97,.88,.81),west),m*fresh*.75);
   col+=vec3(.47,.11,.028)*west*smoothstep(.48,.57,density)*(1.-smoothstep(.57,.7,density));
   col+=vec3(1.,.54,.064)*pow(1.-min(1.,s),10.)*.76;
   col=mix(col,vec3(1.38,1.04,.37),1.-smoothstep(.087,.091,s));
   col*=1.-.34*smoothstep(.59,.72,clouds(p*vec2(1.,4.)))*west;
   vec3 moon=normalize(mix(vec3(-.37,.55,.99),vec3(.52,.515,-1.),cinema));
   moon=normalize(mix(moon,vec3(-1.,.29,.12),route));
+  moon=normalize(mix(moon,vec3(-.33,.37,-1.),straight));
   float lunar=distance(d,moon);
   vec3 blood=mix(vec3(.19,.41,1.),vec3(1.,.033,.011),alert);
   vec3 dusk=mix(vec3(.087,.065,.25),vec3(.39,.021,.041),alert);
@@ -72,11 +83,15 @@ void main(){
     float a=float(i);
     float hill=.018-.035*a+clouds(range*14.+vec2(43.+a*100.,18.))*.29;
     vec3 cliff=mix(vec3(.136,.036,.082),vec3(.017,.023,.052),a*.48);
+    hill*=1.-fresh*.45;
+    cliff=mix(cliff,tint*.32,fresh*.61);
     cliff*=.6+west*.75;
     cliff=mix(cliff,mix(dusk,vec3(.003,.006,.02),.62+.14*a),night);
     col=mix(col,cliff,1.-smoothstep(hill-.002,hill,h));
   }
   if(d.y<0.)col=vec3(.018,.021,.04);
+  // Meet the fog colour at the far plane, including the gap beyond a long straight.
+  col=mix(col,horizon,(1.-smoothstep(-.013,.092,d.y))*fresh);
   gl_FragColor=vec4(col,1.);
   #include <colorspace_fragment>
 }`
@@ -97,6 +112,11 @@ export function sky(scene: T.Scene, cinema = false) {
       secs: { value: 0 },
       night: { value: 0 },
       route: { value: 0 },
+      straight: { value: 0 },
+      fresh: { value: 0 },
+      tint: { value: new T.Color() },
+      haze: { value: new T.Color() },
+      horizon: { value: new T.Color() },
       alert: { value: 0 },
     },
     depthWrite: false,
@@ -106,12 +126,19 @@ export function sky(scene: T.Scene, cinema = false) {
   mesh.renderOrder = -100
   mesh.frustumCulled = false
   scene.add(mesh)
-  return (camera: T.Camera, t: number, night = 0, red = 0) => {
+  return (camera: T.Camera, t: number, night = 0, red = 0, air?: Atmosphere) => {
     mesh.position.copy(camera.position)
     mat.uniforms.secs.value = t
     mat.uniforms.night.value = night
     mat.uniforms.route.value = Math.max(0, Math.min(1, (WEST.edge - camera.position.x) / 60))
     mat.uniforms.alert.value = red
+    mat.uniforms.fresh.value = air?.strength ?? 0
+    mat.uniforms.straight.value = air?.straight ? 1 : 0
+    if (air) {
+      mat.uniforms.tint.value.copy(air.tint)
+      mat.uniforms.haze.value.copy(air.horizon)
+      if (scene.fog) mat.uniforms.horizon.value.copy(scene.fog.color)
+    }
   }
 }
 
@@ -269,9 +296,25 @@ function parkingLot({ props, multi }: Layout, quality: number) {
       a[i + 1] *= t
       a[i + 2] *= t
     }
-    c.putImageData(data, 0, 0)
+    return new Uint8Array(a.buffer)
   }
-  const map = paint(w, h, draw)
+  // Upload the pixels we already read for the asphalt grain. Keeping a
+  // second full-size painted canvas here costs up to 38 MiB per town.
+  const work = document.createElement('canvas')
+  work.width = w
+  work.height = h
+  const pixels = draw(work.getContext('2d', { willReadFrequently: true })!)
+  work.width = work.height = 1
+  const map = new T.DataTexture(pixels, w, h)
+  // Flip in the UV matrix. A CPU flip asks WebGL for a second full
+  // upload buffer when changing detail or swapping between towns.
+  map.repeat.y = -1
+  map.offset.y = 1
+  map.colorSpace = T.SRGBColorSpace
+  map.generateMipmaps = true
+  map.minFilter = T.LinearMipMapLinearFilter
+  map.magFilter = T.LinearFilter
+  map.needsUpdate = true
   map.anisotropy = 8
   return map
 }
@@ -366,14 +409,19 @@ export class Ground {
     this.reflection.dispose()
     this.surface.material.map?.dispose()
   }
+  get loaded() {
+    return this.surface.material.map !== null
+  }
+  unload() {
+    if (!this.loaded) return
+    this.disposeTargets()
+    this.surface.material.map = null
+  }
   setDetail(quality: number) {
     if (!quality) this.reflection.setSize(1, 1)
     const material = this.surface.material
-    if (material.map) {
-      material.map.dispose()
-      // Free the old canvas before painting a new high-resolution atlas.
-      material.map.image.width = material.map.image.height = 1
-    }
+    material.map?.dispose()
+    material.map = null
     material.map = parkingLot(this.arena, quality)
   }
   reflect(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.PerspectiveCamera, quality: number) {

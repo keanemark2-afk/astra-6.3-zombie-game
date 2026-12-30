@@ -32,8 +32,8 @@ function sign(title: string, color: number, sub = '') {
   })
 }
 export function buildTowers(scene: T.Scene, arena: Layout) {
-  const s = new Shapes(),
-    t = new Shapes()
+  const s = Shapes.scenery(),
+    t = Shapes.scenery()
   const signals: { mesh: T.Mesh; i: number; roof: boolean }[] = []
   const stairSigns = levelNames.map((name, i) => sign((i === 0 ? '↓ ' : '↑ ') + name, i === 0 ? amber : blue))
   const groundSigns = levelNames.map((name) => sign(name, cream))
@@ -157,7 +157,7 @@ export function buildTowers(scene: T.Scene, arena: Layout) {
         const u = b.station.x,
           v = b.station.z
         panel(scene, l === 3 ? uplink : cable, u, y + 1.34, v - 0.522, 0.96, 0.26, pi)
-        const signal = new Shapes()
+        const signal = Shapes.scenery()
         for (let j = 0; j < 4; j++) signal.box(u, y + 0.53 + j * 0.156, v - 0.524, 0.73, 0.073, 0.046, 0xffffff)
         const mesh = signal.mesh(scene, new T.MeshBasicMaterial(), false, false)
         signals.push({ mesh, i: b.i, roof: l === 3 })

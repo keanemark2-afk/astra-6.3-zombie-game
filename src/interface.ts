@@ -6,7 +6,17 @@ import { prices, resale, SUPPLIES, Shop, startingCredits } from './shop'
 import { VAULT } from './west'
 import { routeMap } from './routeMap'
 import { ARENAS } from './arena'
-import { GUNS, KEYS, STARTER, type GunID, DIFFICULTY, SHIFT_LENGTH, PERKS, type Options } from './content'
+import {
+  lightModes,
+  GUNS,
+  KEYS,
+  STARTER,
+  type GunID,
+  DIFFICULTY,
+  SHIFT_LENGTH,
+  PERKS,
+  type Options,
+} from './content'
 import { clock, pad } from './hud'
 import type { Game } from './game'
 import { icon, swipe, titleArt } from './identity'
@@ -14,6 +24,7 @@ import { TAU } from './math'
 export type Mode =
   | 'play'
   | 'home'
+  | 'challenges'
   | 'pause'
   | 'arsenal'
   | 'garage'
@@ -123,8 +134,10 @@ function settings(p: Options, playing: boolean) {
       playing,
     ) +
     options(p, 'quality', 'Graphics', ['Performance', 'Balanced', 'High']) +
+    options(p, 'lights', 'Flashlight & headlights', lightModes) +
     range(p, 'volume', 'Master volume', 0, 1, 0.01) +
     range(p, 'music', 'Music', 0, 1, 0.01) +
+    range(p, 'footsteps', 'Footsteps', 0, 1, 0.01) +
     range(p, 'sensitivity', 'Look sensitivity', 0.15, 3, 0.05) +
     range(p, 'fov', 'Field of view', 55, 96, 1) +
     toggle(p, 'invert', 'Invert vertical look') +
@@ -148,18 +161,23 @@ function help(touch: boolean, controller: boolean) {
         ['Fire', 'RT'],
         ['Aim / zoom', 'LT'],
         ['Sprint', 'Hold B / L3'],
-        ['Dash / jump / climb / use', 'A'],
+        ['Talk / extort / use / dash', 'A'],
         ['Bat / axe / gun', 'D-pad ←'],
+        ['Throw decoy', 'D-pad ↓'],
         ['Light / heavy swing', 'RT / LT'],
-        ['Enter / exit car', 'D-pad →'],
+        ['Enter / hijack / exit car', 'D-pad →'],
         ['Gas / reverse / brake', 'RT / LT / B'],
         ['Look back', 'Hold X'],
         ['Boost / horn', 'A / L3'],
         ['Driver view', 'Y'],
         ['Garage / jobs', 'R3'],
-        ['Parked U-turn in Open world', 'D-pad ←'],
+        ['U-turn in Open world / Rally', 'D-pad ←'],
         ['Reload', 'X'],
-        ['Shop / inventory', 'D-pad ↑ / ↓'],
+        ['Shop / inventory', 'D-pad ↑'],
+        ['Camera', 'View'],
+        ['Fists', 'LT + D-pad ←'],
+        ['Fire roof weapon', 'RB'],
+        ['Switch roof weapon', 'LB'],
         ['Sell at shop', 'X'],
         ['Next wave', 'R3'],
         ['Cycle weapons', 'LB / RB'],
@@ -174,16 +192,17 @@ function help(touch: boolean, controller: boolean) {
           ['Fire', 'Hold crosshair'],
           ['Aim', 'Focus button'],
           ['Bat / axe / gun', 'Axe icon'],
+          ['Throw decoy', 'Lure'],
           ['Heavy swing', 'Heavy'],
-          ['Enter / exit car', 'Chevrons'],
+          ['Enter / hijack / exit car', 'Chevrons'],
           ['Drive / brake', 'Stick / brake'],
           ['Look back', 'Hold Rear'],
           ['Boost / horn', 'Boost / horn'],
           ['Driver view', 'Cam'],
           ['Garage / jobs', 'Car icon'],
-          ['Parked U-turn in Open world', 'U-turn'],
+          ['U-turn in Open world / Rally', 'U-turn'],
           ['Reload', 'Circular arrow'],
-          ['Dash / jump / climb / use', 'Chevrons'],
+          ['Talk / extort / use / dash', 'Chevrons'],
           ['Next weapon', 'Swap arrows'],
           ['Shop / inventory', 'Ammo icon'],
           ['Next wave', 'Next wave button'],
@@ -195,18 +214,24 @@ function help(touch: boolean, controller: boolean) {
           ['Aim / zoom', 'Right click'],
           ['Sprint', 'Shift'],
           ['Dash / roof jump', 'Space'],
-          ['Search / relay / climb', 'E'],
+          ['Talk / extort / use / climb', 'E'],
           ['Bat / axe / gun', 'C'],
+          ['Throw decoy', 'H'],
+          ['Flashlight / headlights', 'L'],
           ['Light swing', 'Left click'],
           ['Heavy swing', 'Right click'],
-          ['Enter / exit car', 'E'],
+          ['Enter / hijack / exit car', 'E'],
           ['Gas / brake & reverse', 'W / S'],
           ['Steer / handbrake', 'A D / Space'],
           ['Look back', 'Z'],
           ['Boost / horn', 'Shift / H'],
           ['Driver view', 'V'],
           ['Garage / races & jobs', 'G / J'],
-          ['Parked U-turn in Open world', 'R'],
+          ['Roof weapon', 'Click / F'],
+          ['Switch roof weapon', 'Q / Wheel / 1–3'],
+          ['Third person', 'T'],
+          ['Fists / punch / kick', 'U / X / K'],
+          ['U-turn in Open world / Rally', 'R'],
           ['Reload', 'R'],
           ['Inventory', 'Tab / B'],
           ['At the shop', 'E'],
@@ -221,9 +246,13 @@ function help(touch: boolean, controller: boolean) {
     shade +
     '<section class="panel narrow">' +
     header('How to play') +
-    '<div class="panelscroll"><p class="intro"><em>Open world</em> connects both towns. Take your active car west through the garage and keep driving. Follow the road signs and search the six blue cases for weapons. Stop under the garage sign to keep a car or change vehicles. Open the car shop to buy and upgrade cars. Choose Races &amp; jobs for extra credits. Open World credits and garage cars save in this browser. Check your inventory for a map. <br><br>In <em>Survival</em>, clear six waves at either location. Defeat the final boss to end your shift or keep going in <em>endless mode</em>.</p>' +
+    '<div class="panelscroll"><p class="intro"><em>Open world</em> connects both towns. Drive west through the garage. Steer through each bend and brake before turning off the road. Loose ground reduces grip. Green dots mark residents. Look for gold dots to meet scouts carrying new weapons. Face someone to talk or receive supplies. To demand credits, aim at a resident or hit them, then use Extort at close range. Each person pays once. You can also take over passing traffic by using Hijack beside a door. Witnesses who see an assault, extortion or hijacking can call the police. More stars bring reinforcements and longer searches. Break line of sight and stay hidden until the search ends. If an officer catches you, you pay a fine. Follow the road signs and search the six blue cases for weapons. Stop under the garage sign to keep a car or change vehicles. Buy cars in the car shop. Open My garage → Parts &amp; tuning to swap parts and change the final drive. Choose Races &amp; jobs for extra credits. Open World credits and garage cars save in this browser. Check your inventory for a map. <br><br>In <em>Survival</em>, clear six waves at either location. Defeat the final boss to end your shift or keep going in <em>endless mode</em>.</p>' +
+    '<p class="intro"><em>Motor Club</em> offers drag races, an endless highway and Death Race. Pick a <em>Start area</em> to lead off in one of 12 regions, or use Shuffle for a surprise route. Hold the throttle through the start lights and boost on green. Tune your car and fit up to three roof weapons in Parts &amp; tuning. Hold fire in Open World, Rally or Death Race. Swap guns while they cool.</p><p class="intro"><em>Death Race</em> pits you against three armed rivals over 3 km. Dodge rockets by changing lanes. Knock out rivals to recover hull. The gates at 1 km and 2 km repair you and bring back defeated rivals. Finish first to earn 300 CR.</p>' +
+    '<p class="intro"><em>Close combat</em> rewards consecutive hits. Punch twice and kick for a roundhouse. Finish a mixed combo with a punch for an uppercut. In fists mode, fire punches and aim kicks. Tap CAM or press T on foot for third person.</p>' +
+    '<p class="intro"><em>Challenges</em> pays a first-win prize at each location. Select the Rally car name to try any car for free. Choose Street, Track, Drift or Combat. The Combat turret fires at zombies ahead while you move. Watch the heat gauge.</p>' +
+    '<p class="intro">On foot, throw a decoy to distract ordinary zombies for six seconds. A leg shot can slow a pursuer. Flashlights and headlights adjust automatically. Change them in Settings.</p>' +
     '<p class="intro">Honk to blast nearby zombies every nine seconds. Five kills charge a heavy melee hit. The bat chains lightning and the axe sets nearby enemies on fire.</p>' +
-    `<p class="intro"><em>Overdrive</em> drives for you. Steer to change lanes. Collect gold bolts for boost, grab pink clocks for three extra seconds and ram zombies. Jump on cyan ramps or boost through red barriers. Build a 12-hit charge for five seconds of double points and free boost. Score ${neonScore} to unlock neon underglow on every car.</p>` +
+    `<p class="intro"><em>Overdrive</em> sets the speed. Steer through curves and line up with the gates. Collect gold bolts for boost, grab pink clocks for three extra seconds and ram zombies. Jump on cyan ramps or boost through red barriers. Build a 12-hit charge for five seconds of double points and free boost. Score ${neonScore} to unlock neon underglow on every car.</p>` +
     '<div class="controls">' +
     rows
       .map(
@@ -254,6 +283,10 @@ const shelves: GunID[] = [
   'pump',
   'eagle',
   'magnum',
+  'swift',
+  'glacier',
+  'halo',
+  'lance',
   'riot',
   'twin',
   'coyote',
@@ -428,6 +461,47 @@ function loadout(g: Game) {
 function status(mode: Mode, g: Game, best: number, record: boolean) {
   const won = mode === 'won',
     pause = mode === 'pause'
+  if (g.strip)
+    return (
+      shade +
+      '<section class="status"><div class="eyebrow">Motor club &nbsp; / &nbsp; ' +
+      g.strip.car.model.name +
+      '</div><h1>' +
+      g.strip.course.name +
+      '</h1><nav class="stack">' +
+      key('resume', 'Resume', 'play', 'primary') +
+      key('retry', 'Restart run', 'reload') +
+      key('club-open', 'Back to garage', 'car') +
+      key('settings', 'Settings', 'settings') +
+      key('home', 'Main menu', 'home') +
+      '</nav></section>'
+    )
+  if (g.challenge) {
+    const m = g.challenge
+    const status = pause ? 'Paused' : won ? m.spec.victory : m.reason || 'Overrun'
+    const result = won
+      ? m.bonus
+        ? 'First win   /   +' + m.bonus + ' CR'
+        : record
+          ? 'New best score'
+          : 'Challenge complete'
+      : m.spec.tip
+    return (
+      side +
+      `<section class="status race-results event-results">
+    <div class="eyebrow">${m.spec.name} &nbsp; / &nbsp; ${g.arena.name}</div>
+    <h1>${status}</h1>
+    <div class="stats">
+    ${stat('Score', pad(g.score, 6))}${stat(record ? 'New best' : 'Best', m.best ? pad(m.best, 6) : '—')}
+    ${stat('Kills', g.kills)}${stat('Time left', clock(Math.ceil(m.seconds)))}
+    ${stat(m.id === 'rally' ? 'Gates' : 'Progress', m.id === 'rally' ? m.gateCount + ' / 9' : m.description)}
+    ${stat(m.id === 'rally' ? 'Rams' : 'Headshots', m.id === 'rally' ? m.rams : g.headshots)}
+    </div>
+    <p class="event-info">${pause ? m.spec.objective : result}</p>
+    <nav class="stack">${pause ? key('resume', 'Resume', 'play', 'primary') + key('settings', 'Settings', 'settings') + key('retry', 'Restart', 'reload') : key('retry', 'Run again', 'reload', 'primary') + key('challenges', 'Challenges', 'trophy') + (m.id === 'rally' ? key('ride-shop', 'Change car', 'car') : '')}
+    ${key('home', 'Main menu', 'home')}</nav></section>`
+    )
+  }
   if (g.race) {
     const r = g.race
     const unlocked = g.raceBest < neonScore && g.score >= neonScore && won
@@ -539,23 +613,68 @@ export class Menu {
   setTouchActions(g: Game) {
     const action = g.race
       ? 'overdrive'
-      : g.vehicle
-        ? g.world
-          ? 'touring'
-          : 'driving'
-        : g.melee
-          ? 'melee'
-          : 'firearm'
-    this.pad.classList.toggle('roaming', !!g.world)
+      : g.strip
+        ? g.strip.death
+          ? 'death'
+          : 'strip'
+        : g.vehicle?.tune.mount
+          ? 'mounted'
+          : !g.vehicle && g.unarmed
+            ? 'fists'
+            : g.challenge?.id === 'rally'
+              ? 'rally'
+              : g.vehicle
+                ? g.world
+                  ? 'touring'
+                  : 'driving'
+                : g.melee
+                  ? 'melee'
+                  : 'firearm'
+    this.pad.classList.toggle('locked', !!g.challenge?.locked)
+    this.pad.classList.toggle('lure', g.canDecoy)
+    if (g.canDecoy && !this.pad.hidden) {
+      const button = find('#touch .horn')
+      const left = Math.ceil(g.decoyReady - g.time)
+      const hint = left > 0 ? left + 's' : 'LURE'
+      if (button.dataset.hint !== hint) button.dataset.hint = hint
+    }
+    this.pad.classList.toggle('rally', g.challenge?.id === 'rally')
+    const rack = g.vehicle?.tune.fitted ?? 0
+    const armed = !!g.vehicle?.tune.mount && (!g.strip || !!g.strip.death)
+    this.pad.classList.toggle('armed-car', armed)
+    this.pad.classList.toggle('death-run', !!g.strip?.death)
+    this.pad.classList.toggle('multi-gun', armed && !!(rack & (rack - 1)))
+    this.pad.classList.toggle('brawl', !!g.unarmed && !g.vehicle)
+    this.pad.classList.toggle('strip-run', !!g.strip)
+    this.pad.classList.toggle('roaming', !!g.world || !!g.strip)
     this.pad.classList.toggle('sprint-race', g.world?.job?.kind === 'race')
     if (this.pad.dataset.actionSet === action) return
     this.pad.dataset.actionSet = action
     this.pad.classList.toggle('racing', !!g.race)
     this.pad.classList.toggle('driving', !!g.vehicle)
-    find('#touch .reload').setAttribute('aria-label', action === 'touring' ? 'U-turn' : 'Reload')
+    find('#touch .horn').setAttribute('aria-label', g.vehicle ? 'Horn' : 'Throw decoy')
+    find('#touch .reload').setAttribute(
+      'aria-label',
+      g.strip ? 'Restart race' : action === 'touring' || action === 'rally' || armed ? 'U-turn' : 'Reload',
+    )
     this.pad.classList.toggle('melee-active', !!g.melee && !g.vehicle)
-    find('#touch .zoom').setAttribute('aria-label', g.vehicle ? 'Look back' : g.melee ? 'Heavy swing' : 'Aim')
-    find('#touch .fire').setAttribute('aria-label', g.vehicle ? 'Handbrake' : g.melee ? 'Light swing' : 'Fire')
+    find('#touch .camera').setAttribute('aria-label', g.vehicle ? 'Driver view' : 'Toggle third person')
+    find('#touch .zoom').setAttribute(
+      'aria-label',
+      g.vehicle ? 'Look back' : g.unarmed ? 'Kick' : g.melee ? 'Heavy swing' : 'Aim',
+    )
+    find('#touch .fire').setAttribute(
+      'aria-label',
+      g.vehicle
+        ? armed
+          ? 'Fire roof weapon'
+          : 'Handbrake'
+        : g.unarmed
+          ? 'Punch'
+          : g.melee
+            ? 'Light swing'
+            : 'Fire',
+    )
   }
   constructor() {
     document.documentElement.style.setProperty('--swipe', 'url(' + swipe() + ')')
@@ -564,11 +683,13 @@ export class Menu {
       [
         ['club-open', 'Garage and races', 'car'],
         ['fire', 'Fire', 'aim'],
+        ['handbrake', 'Handbrake', 'dash'],
+        ['fists', 'Toggle fists', 'burst'],
         ['melee', 'Bat, axe or gun', 'axe'],
         ['boost', 'Boost', 'dash'],
         ['horn', 'Horn', 'dash'],
         ['camera', 'Driver view', 'dash'],
-        ['jump', 'Drive, exit, dash, jump, climb or search', 'dash'],
+        ['jump', 'Talk, drive, exit, dash, jump, climb or search', 'dash'],
         ['zoom', 'Aim', 'zoom'],
         ['reload', 'Reload', 'reload'],
         ['switch', 'Next weapon', 'swap'],
@@ -677,10 +798,13 @@ export class Menu {
         '<button data-action="map" class="map"></button>' +
         key('start', 'Survival', 'bolt') +
         key('overdrive', 'Overdrive <small>60 SEC</small>', 'dash', 'overdrive') +
+        key('challenges', 'Challenges <small>4 NEW</small>', 'trophy', 'challenges') +
         key('arsenal', 'Catalog', 'arsenal') +
         key('help', 'How to play', 'guide') +
         key('settings', 'Settings', 'settings') +
         '</nav></main><div class="club-shortcuts">' +
+        key('death', 'Death race', 'burst', 'garage-link death-link') +
+        key('track', 'Drag & highway', 'dash', 'garage-link strip-link') +
         key('jobs', 'Races & jobs', 'trophy', 'garage-link race-link') +
         key('dealer', 'Car shop', 'car', 'garage-link') +
         '</div>' +

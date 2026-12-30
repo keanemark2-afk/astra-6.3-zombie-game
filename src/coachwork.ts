@@ -1,3 +1,4 @@
+import { mountSentry } from './sentryView'
 import { dentedBody, poseVehicle } from './bodyDamage'
 import * as T from 'three'
 import { isExotic, bodyColor, type Exotic } from './collection'
@@ -5,7 +6,7 @@ import type { Car } from './driving'
 import { glow, metal, neon, paint, panel, Shapes, spot, type Color, type XYZ } from './geometry'
 import { clamp, mix, TAU, rng } from './math'
 
-type Shape = Exotic | 'car'
+type Shape = Exclude<Exotic, 'marauder'> | 'car'
 const black = 0x090e17,
   basalt = 0x19212c,
   gray = 0x505967,
@@ -22,6 +23,48 @@ type Design = {
   rim: number
 }
 const profiles: Record<Shape, Design> = {
+  rx7: {
+    line: [0.498, 0.771, 0.758, -1.04, -0.332, 0.35, 1.576],
+    arch: 0.576,
+    width: 0.65,
+    blades: 6,
+    rim: 0xbc8231,
+  },
+  e30: {
+    line: [0.797, 0.921, 0.87, -0.985, -0.41, 0.793, 1.395],
+    arch: 0.598,
+    width: 0.759,
+    blades: 12,
+    rim: 0xcca252,
+  },
+  supra: {
+    line: [0.572, 0.821, 0.842, -1.029, -0.24, 0.554, 1.66],
+    arch: 0.576,
+    width: 0.673,
+    blades: 5,
+    rim: chrome,
+  },
+  mach1: {
+    line: [0.783, 0.89, 0.854, -0.846, -0.179, 0.586, 1.846],
+    arch: 0.58,
+    width: 0.744,
+    blades: 5,
+    rim: basalt,
+  },
+  corvette: {
+    line: [0.497, 0.774, 0.855, -1.347, -0.499, 0.242, 1.57],
+    arch: 0.579,
+    width: 0.677,
+    blades: 7,
+    rim: basalt,
+  },
+  fordgt: {
+    line: [0.465, 0.743, 0.814, -1.472, -0.59, 0.157, 1.603],
+    arch: 0.581,
+    width: 0.596,
+    blades: 10,
+    rim: gray,
+  },
   car: { line: [0.71, 0.875, 0.77, -1.21, -0.48, 0.51, 1.62], arch: 0.6, width: 0.71, blades: 5, rim: chrome },
   gtr: { line: [0.69, 0.9, 0.89, -1.27, -0.54, 0.41, 1.61], arch: 0.596, width: 0.71, blades: 10, rim: gray },
   hellcat: {
@@ -315,7 +358,7 @@ function details(id: Shape, w: number, l: number, h: number) {
   const [nose, mid, tail, front, a, b, end] = profile.line
   const coupe = id === 'porsche'
   const classic = id === 'countach' || id === 'f40'
-  const block = id === 'car' || id === 'hellcat' || id === 'gtr'
+  const block = id === 'car' || id === 'hellcat' || id === 'gtr' || id === 'mach1' || id === 'e30'
   const wedge = classic || id === 'aventador'
   const enamel = new Skin(),
     window = new Skin(),
@@ -435,7 +478,7 @@ function details(id: Shape, w: number, l: number, h: number) {
     0.019,
     basalt,
   )
-  const pad = id === 'mclaren' || id === 'chiron' || id === 'jesko'
+  const pad = id === 'corvette' || id === 'mclaren' || id === 'chiron' || id === 'jesko'
   ;(pad ? carbon : enamel).strip(20, 10, (u, v) => roof(2 * u - 1, v))
   for (const j of [0, 1]) {
     window.strip(22, 10, (u, v) => glass(j, u, v))
@@ -718,6 +761,190 @@ function details(id: Shape, w: number, l: number, h: number) {
       )
       line(trim, [side(-0.94, 0.79), side(-0.69, 0.69), side(-0.835, 0.37)], 0.016, chrome)
     }
+    if (id === 'e30') {
+      // Raised belt trim, boxed arches and the three touring-car stripes.
+      for (const [lo, hi] of [
+        [-l + 0.12, -axle - 0.38],
+        [-span, span],
+        [axle + 0.38, l - 0.12],
+      ])
+        cord(trim, 12, (t) => side(mix(lo, hi, t), 0.49, 0.018), 0.029, black)
+      for (const dir of sides) {
+        const flare = (z: number, y: number): XYZ => [k * (w + 0.006), y, z + axle * dir]
+        const edges = [
+          flare(-0.53, 0.34),
+          flare(-0.49, 0.638),
+          flare(-0.27, 0.81),
+          flare(0.27, 0.81),
+          flare(0.49, 0.638),
+          flare(0.53, 0.34),
+        ]
+        line(painted, edges, 0.027, white)
+      }
+      ;[0x218cf5, 0x162b7d, 0xd4222d].forEach((color, i) => {
+        const d = i * 0.132 - 0.27
+        profile(
+          foil,
+          [
+            [d - 0.163, 0.226],
+            [d + 0.239, 0.83],
+            [d + 0.362, 0.83],
+            [d - 0.04, 0.226],
+          ],
+          color,
+          0.022,
+        )
+      })
+      cord(trim, 8, (t) => sideGlass(k, 0.625, t), 0.03, basalt)
+    } else if (id === 'mach1') {
+      for (let i = 0; i < 2; i++) {
+        const c = i ? 0xf8bb53 : black
+        const h = 0.847 - i * 0.104
+        cord(
+          foil,
+          32,
+          (t) => side(mix(-l + 0.6, l - 0.33, t), h - 0.01 * Math.cos(3 * t), 0.02),
+          i ? 0.008 : 0.043,
+          c,
+        )
+      }
+      // Tapered blackout panel and the rear window sunshade.
+      carbon.strip(8, 16, (u, v) => point(k * u * (0.405 - 0.146 * v), mix(-l + 0.034, front, v), 0.008))
+      cord(foil, 16, (t) => point(k * (0.424 - 0.146 * t), mix(-l + 0.033, front, t), 0.012), 0.007, black)
+      profile(
+        trim,
+        [
+          [0.57, 0.34],
+          [0.742, 0.683],
+          [0.98, 0.694],
+          [0.91, 0.48],
+        ],
+        basalt,
+      )
+      for (let j = 0; j < 3; j++)
+        line(
+          foil,
+          [side(0.696 + j * 0.045, 0.471, 0.025), side(0.766 + j * 0.045, 0.648, 0.025)],
+          0.011,
+          chrome,
+        )
+    } else if (id === 'rx7') {
+      profile(
+        trim,
+        [
+          [-span, 0.259],
+          [-span + 0.035, 0.698],
+          [-0.51, 0.647],
+          [-0.776, 0.31],
+        ],
+        black,
+      )
+      line(
+        painted,
+        [side(-span, 0.26, 0.033), side(-0.753, 0.357, 0.034), side(-0.49, 0.674, 0.029)],
+        0.023,
+        white,
+      )
+      for (let i = 0; i < 3; i++)
+        line(trim, [side(-0.772, 0.436 + i * 0.068, 0.026), side(-0.656, 0.45 + i * 0.068, 0.023)], 0.007, gray)
+    } else if (id === 'supra') {
+      profile(
+        trim,
+        [
+          [0.196, 0.226],
+          [0.463, 0.366],
+          [0.795, 0.42],
+          [0.874, 0.256],
+        ],
+        black,
+      )
+      line(
+        painted,
+        [side(0.069, 0.204, 0.021), side(0.482, 0.361, 0.039), side(0.798, 0.435, 0.019)],
+        0.02,
+        white,
+      )
+      line(trim, [side(0.274, 0.263, 0.037), side(0.823, 0.336, 0.035)], 0.012, gray)
+      for (let j = 0; j < 2; j++)
+        line(
+          trim,
+          [point(k * (0.22 + 0.16 * j), -1.37, 0.012), point(k * (0.27 + 0.16 * j), -1.51, 0.012)],
+          0.01,
+          basalt,
+        )
+    } else if (id === 'corvette') {
+      const blade = [
+        side(-0.615, 0.387, 0.032),
+        side(0.815, 0.765, 0.048),
+        side(1.026, 0.68, 0.029),
+        side(0.658, 0.245, 0.036),
+      ]
+      trim.face(blade, black)
+      line(trim, blade, 0.026, basalt)
+      line(painted, [blade[0], side(0.269, 0.576, 0.059), side(0.518, 0.28, 0.053)], 0.018, white)
+      for (let j = 0; j < 4; j++)
+        line(
+          trim,
+          [
+            side(0.744 - 0.025 * j, 0.342 + j * 0.068, 0.062),
+            side(0.911 - 0.025 * j, 0.476 + j * 0.059, 0.047),
+          ],
+          0.008,
+          gray,
+        )
+      carbon.strip(6, 6, (u, v) => point(k * (0.145 + u * 0.215 + v * 0.18), mix(-1.91, -1.424, v), 0.011))
+      cord(foil, 20, (t) => side(mix(-span, span, t), 0.14, 0.066), 0.025, basalt)
+    } else if (id === 'fordgt') {
+      // Flying buttresses leave a channel over each rear intake.
+      const arch = (u: number, v: number): XYZ => {
+        const a = sideGlass(k, 0.693 + u * 0.293, 1),
+          b = point(k * (0.789 + 0.126 * u), 1.62 - 0.54 * u, 0.018)
+        return [
+          mix(a[0], b[0], v) + 0.083 * k * Math.sin(Math.PI * v),
+          mix(a[1], b[1], v) + 0.087 * Math.sin(Math.PI * v),
+          mix(a[2], b[2], v),
+        ]
+      }
+      enamel.strip(6, 16, arch)
+      cord(painted, 12, (t) => arch(1, t), 0.033, white)
+      cord(painted, 12, (t) => arch(0, t), 0.021, white)
+      profile(
+        trim,
+        [
+          [-0.603, 0.245],
+          [0.766, 0.783],
+          [0.927, 0.606],
+          [0.751, 0.26],
+        ],
+        black,
+      )
+      line(
+        painted,
+        [side(-0.563, 0.253, 0.021), side(0.265, 0.489, 0.054), side(0.846, 0.809, 0.034)],
+        0.038,
+        white,
+      )
+      carbon.strip(8, 11, (u, v) =>
+        point(k * (0.236 + u * (0.258 - 0.132 * v) + v * 0.081), mix(-1.992, -1.528, v), 0.012),
+      )
+      const bands = (fn: (u: number, v: number) => XYZ) => {
+        for (let i = 0; i < 18; i++) {
+          const a = i / 18,
+            b = (i + 1) / 18
+          foil.face([fn(0, a), fn(1, a), fn(1, b), fn(0, b)], white)
+        }
+      }
+      for (const [lo, hi] of [
+        [-l, front],
+        [end, l],
+      ])
+        bands((u, v) => point(k * (0.034 + 0.171 * u), mix(lo, hi, v), 0.009))
+      bands((u, v) => {
+        const p = roof((k * (0.034 + 0.171 * u)) / (w * 0.6), v)
+        p[1] += 0.01
+        return p
+      })
+    }
     if (classic || id === 'car') {
       for (const [u, v] of [
         [-l + 0.12, -axle - 0.392],
@@ -760,6 +987,11 @@ function details(id: Shape, w: number, l: number, h: number) {
       }
     }
   }
+  if (id === 'mach1') {
+    trim.shell(0, 0.936, -1.366, 0.481, 0.116, 0.571, 0.047, basalt)
+    trim.shell(0, 0.93, -1.653, 0.403, 0.064, 0.034, 0.017, black)
+    for (const k of sides) trim.box(k * 0.152, 0.937, -1.67, 0.025, 0.046, 0.023, chrome)
+  }
   if (id === 'hellcat') {
     const hood = (u: number, v: number) =>
       point(
@@ -773,7 +1005,7 @@ function details(id: Shape, w: number, l: number, h: number) {
     )
     cord(trim, 16, (t) => hood(t, 0), 0.008, basalt)
   }
-  if (classic || id === 'aventador' || id === 'car' || id === 'jesko') {
+  if (classic || id === 'mach1' || id === 'aventador' || id === 'car' || id === 'jesko') {
     for (let j = 0; j < 7; j++) {
       const p = glass(1, 0.5, 0.07 + j * 0.115)
       const r = 0.754 - 0.013 * j
@@ -927,7 +1159,120 @@ function details(id: Shape, w: number, l: number, h: number) {
           for (const y of [0.248, 0.289]) bar(trim, 0.656 * k, 0.784 * k, y, 0.009, 0x465261, 0.041)
           bar(lamps, 0.665 * k, 0.779 * k, 0.329, 0.0085, white)
         }
-        if (id === 'hellcat' || id === 'car') {
+        if (id === 'e30') {
+          for (const x of [0.49, 0.729]) lamp(k * x, 0.64, 0.089)
+          const grill = facePts([
+            [0.013, 0.733],
+            [0.144, 0.733],
+            [0.125, 0.547],
+            [0.023, 0.547],
+            [0.013, 0.733],
+          ])
+          cut(grill, black, 0.079)
+          strip(trim, grill, 0.012, chrome, 0.088)
+          for (let j = 1; j < 6; j++)
+            strip(
+              trim,
+              [
+                [k * j * 0.021, 0.553],
+                [k * j * 0.022, 0.714],
+              ],
+              0.004,
+              gray,
+              0.091,
+            )
+          for (let j = 0; j < 7; j++) bar(trim, k * 0.16, k * 0.37, 0.554 + j * 0.027, 0.006, gray)
+          bar(lamps, 0.727 * k, 0.837 * k, 0.467, 0.022, 0xff9800)
+          bar(trim, 0, k * 0.887, 0.432, 0.031, basalt, 0.072)
+        } else if (id === 'mach1') {
+          lamp(k * 0.735, 0.626, 0.112)
+          lamp(k * 0.398, 0.623, 0.071)
+          for (let j = 0; j < 5; j++) bar(trim, 0.03 * k, k * 0.28, 0.544 + j * 0.04, 0.005, gray, 0.055)
+          strip(
+            trim,
+            facePts([
+              [0, 0.744],
+              [0.858, 0.744],
+              [0.809, 0.492],
+              [0, 0.492],
+            ]),
+            0.02,
+            chrome,
+            0.088,
+          )
+          strip(
+            trim,
+            facePts([
+              [0, 0.441],
+              [0.772, 0.441],
+              [0.887, 0.467],
+            ]),
+            0.04,
+            chrome,
+            0.086,
+          )
+          bar(lamps, k * 0.532, k * 0.676, 0.3, 0.021, 0xffb023)
+        } else if (id === 'rx7') {
+          // Raised lamp pods fold into the shallow curves of the nose.
+          const x = k * 0.637,
+            z = -l + 0.365,
+            y = cap(x, z) - 0.044
+          trim.shell(x, y - 0.015, z, 0.346, 0.327, 0.307, 0.034, black)
+          painted.box(x, y + 0.136, z + 0.059, 0.36, 0.042, 0.428, white, 0.205)
+          trim.shell(x, y + 0.048, z - 0.146, 0.307, 0.141, 0.028, 0.012, chrome)
+          lamps.box(x, y + 0.055, z - 0.163, 0.261, 0.108, 0.021, 0xfff5cc)
+          for (const dx of [-0.076, 0, 0.076]) trim.box(x + dx, y + 0.055, z - 0.177, 0.005, 0.106, 0.004, gray)
+          bar(lamps, 0.48 * k, 0.723 * k, 0.37, 0.011, 0xffb424, 0.022)
+        } else if (id === 'supra') {
+          const glass = (u: number, v: number) =>
+            point(k * (0.325 + u * 0.49 + v * (0.169 - 0.131 * u)), -l + 0.091 + u * 0.108 + v * 0.319, 0.021)
+          carbon.strip(12, 9, glass)
+          for (const u of [0.18, 0.494, 0.795]) {
+            const [x, y, z] = glass(u, 0.473)
+            trim.oval(x, y, z, 0.063, 0.057, 0.076, chrome)
+            lamps.oval(x, y + 0.023, z - 0.033, 0.05, 0.046, 0.053, 0xfff8d9)
+          }
+          cord(foil, 13, (t) => glass(t, 0.025), 0.009, chrome)
+          bar(lamps, k * 0.637, k * 0.761, 0.423, 0.019, 0xffb419)
+        } else if (id === 'corvette' || id === 'fordgt') {
+          const aero = id === 'corvette'
+          const led = (u: number, v: number) =>
+            point(
+              k * (0.441 + 0.351 * u + (aero ? 0.295 : 0.174) * v * (1 - 0.68 * u)),
+              -l + 0.116 + 0.09 * u + v * (aero ? 0.481 : 0.383),
+              0.02,
+            )
+          carbon.strip(8, 11, led)
+          cord(lamps, 10, (t) => led(0.093, t), 0.014, white)
+          cord(lamps, 10, (t) => led(t, aero ? 0.88 - 0.707 * t : 0.064 + 0.023 * t), 0.019, white)
+          if (!aero) cord(lamps, 10, (t) => led(0.903, t), 0.011, 0xb6efff)
+          for (const t of [0.38, 0.654]) {
+            const [x, y, z] = led(t, aero ? 0.236 : 0.447)
+            trim.oval(x, y, z, 0.049, 0.041, 0.055, gray)
+            lamps.oval(x, y + 0.017, z - 0.027, 0.038, 0.03, 0.032, white)
+          }
+          if (aero)
+            strip(
+              trim,
+              facePts([
+                [0.39, 0.205],
+                [0.822, 0.345],
+                [0.849, 0.219],
+              ]),
+              0.021,
+              basalt,
+            )
+          else
+            foil.face(
+              [
+                point(k * 0.034, -l, 0.009),
+                point(k * 0.205, -l, 0.009),
+                at(k * 0.193, 0.346, 0.009),
+                at(k * 0.032, 0.346, 0.009),
+              ],
+              white,
+            )
+        } else if (id === 'hellcat' || id === 'car') {
           for (const x of [0.57, 0.776]) lamp(x * k, nose - 0.157, 0.082)
           bar(trim, 0, k * 0.432, nose - 0.102, 0.012, gray)
           bar(trim, 0, k * 0.432, nose - 0.21, 0.012, gray)
@@ -1186,7 +1531,64 @@ function details(id: Shape, w: number, l: number, h: number) {
       }
       for (const k of sides) {
         const y = top - 0.166
-        if (id === 'f40' || id === 'gtr') {
+        if (id === 'e30') {
+          for (let j = 0; j < 3; j++) bar(tailLights, k * 0.377, k * 0.833, y - 0.091 + j * 0.055, 0.023, red)
+          bar(tailLights, k * 0.375, k * 0.676, y + 0.067, 0.023, red)
+          bar(lamps, k * 0.687, k * 0.837, y + 0.067, 0.023, 0xff8d10)
+          bar(trim, 0, k * 0.895, 0.53, 0.03, gray)
+        } else if (id === 'mach1') {
+          for (let j = 0; j < 3; j++) {
+            const x = 0.441 + j * 0.148
+            strip(
+              trim,
+              [
+                [k * x, y - 0.102],
+                [k * (x + 0.037), y + 0.098],
+              ],
+              0.055,
+              chrome,
+            )
+            strip(
+              tailLights,
+              [
+                [k * x, y - 0.096],
+                [k * (x + 0.037), y + 0.093],
+              ],
+              0.041,
+              red,
+              0.08,
+            )
+          }
+          bar(trim, 0, k * 0.84, 0.501, 0.032, chrome)
+        } else if (id === 'rx7') {
+          lamp(k * 0.632, y, 0.071, true)
+          lamp(k * 0.43, y, 0.069, true)
+          bar(tailLights, k * 0.252, k * 0.779, y + 0.104, 0.01, red)
+        } else if (id === 'supra') {
+          for (let j = 0; j < 4; j++) lamp((0.336 + j * 0.154) * k, y, 0.054, true)
+        } else if (id === 'corvette') {
+          for (let j = 0; j < 2; j++) {
+            const x = 0.36 + j * 0.257
+            strip(
+              tailLights,
+              [
+                [k * x, y + 0.052],
+                [k * (x + 0.183), y + 0.072],
+                [k * (x + 0.173), y - 0.045],
+                [k * (x + 0.062), y - 0.058],
+                [k * x, y + 0.052],
+              ],
+              0.019,
+              red,
+              0.076,
+            )
+          }
+          exhaust(k * 0.244, 0.284, 0.057)
+        } else if (id === 'fordgt') {
+          lamp(k * 0.695, y, 0.126, true)
+          trim.rod(at(k * 0.695, y, 0.094), at(k * 0.695, y, 0.121), 0.064, black, 0.068, 24)
+          bar(tailLights, k * 0.351, k * 0.598, y + 0.096, 0.017, red)
+        } else if (id === 'f40' || id === 'gtr') {
           lamp(0.737 * k, y, 0.089, true)
           lamp(0.518 * k, y, id === 'gtr' ? 0.064 : 0.087, true)
         } else if (id === 'italia') {
@@ -1265,8 +1667,15 @@ function details(id: Shape, w: number, l: number, h: number) {
           bar(tailLights, k * 0.51, k * 0.805, y - 0.016, 0.016, red)
         }
         const center =
-          coupe || classic || id === 'chiron' || id === 'italia' || id === 'aventador' || id === 'jesko'
-        const high = id === 'mclaren'
+          coupe ||
+          classic ||
+          id === 'corvette' ||
+          id === 'fordgt' ||
+          id === 'chiron' ||
+          id === 'italia' ||
+          id === 'aventador' ||
+          id === 'jesko'
+        const high = id === 'mclaren' || id === 'fordgt'
         const x = high ? 0.316 : center ? (id === 'f40' || id === 'italia' ? 0.151 : 0.109) : 0.699
         if (id !== 'jesko') exhaust(x * k, high ? 0.586 : 0.301, high ? 0.081 : 0.069)
         if (!high && !center) exhaust((x - 0.156) * k, 0.301, 0.069)
@@ -1277,7 +1686,7 @@ function details(id: Shape, w: number, l: number, h: number) {
       bar(tailLights, -0.223, 0.223, tail - 0.032, 0.01, red)
     }
   }
-  const highWing = id === 'jesko' || id === 'porsche'
+  const highWing = id === 'corvette' || id === 'jesko' || id === 'porsche'
   const wing = new Shapes(),
     edge = new Shapes()
   const y =
@@ -1291,8 +1700,27 @@ function details(id: Shape, w: number, l: number, h: number) {
             ? 1.065
             : tail + 0.138
   const span = highWing ? 1.108 : 0.97
-  if (id !== 'italia' && id !== 'hellcat') {
-    const bodyWing = classic || id === 'car'
+  if (id === 'supra') {
+    // A continuous, high arched rear foil on two broad, faired supports.
+    const gt = (u: number, v: number): XYZ => {
+      const x = 2 * u - 1
+      return [0.879 * x, 1.19 - 0.181 * Math.abs(x) ** 5 - 0.035 * v, l - 0.36 + 0.204 * v - 0.086 * x * x]
+    }
+    enamel.strip(36, 6, gt)
+    for (const v of [0, 1]) cord(painted, 36, (t) => gt(t, v), 0.022, white)
+    for (const k of sides) {
+      const u = k < 0 ? 0 : 1
+      const side = (s: number, v: number): XYZ => {
+        const high = gt(u, s),
+          low = point(k * (0.708 + s * 0.093), l - 0.691 + s * 0.441)
+        return [mix(low[0], high[0], v), mix(low[1], high[1], v), mix(low[2], high[2], v)]
+      }
+      enamel.strip(6, 8, side)
+      for (const i of [0, 1]) cord(painted, 6, (t) => side(i, t), 0.028, white)
+    }
+    cord(tailLights, 12, (t) => gt(0.298 + t * 0.404, 1.168), 0.011, red)
+  } else if (id !== 'italia' && id !== 'hellcat' && id !== 'mach1') {
+    const bodyWing = classic || id === 'e30' || id === 'rx7' || id === 'car'
     for (const k of sides) {
       const base = classic ? 0.897 : highWing ? 0.492 : 0.606
       const dz = l - 0.213
@@ -1419,16 +1847,18 @@ export function sport(scene: T.Object3D, car: Car, index: number, id: Shape) {
   for (const k of sides) reverse.box(k * 0.314, backY, l + 0.055, 0.083, 0.039, 0.051, 0xfaffff)
   const reversing = reverse.mesh(body, neon, false, false)
   const carPaint = (c: Car) => bodyColor(id, c.tune.paint, c.paintSeed ?? index)
+  const sentry = mountSentry(body, car)
   const damage = dentedBody(body)
   const draw = (c?: Car, gore = true) => {
     root.visible = shadow.visible = !!c
     if (!c) return
     damage(c)
+    sentry(c)
     enamel.userData.stain.value = gore && c.occupied ? Math.min(1, c.blood * 2) : 0
     enamel.color.setHex(carPaint(c))
     const active = c.occupied || c.speed > 0
     poseVehicle(root, shadow, body, c)
-    if (id === 'chiron' || id === 'mclaren' || id === 'car')
+    if (id === 'chiron' || id === 'mclaren' || id === 'car' || id === 'fordgt')
       wing.position.y = clamp((Math.abs(c.speed) - 14) / 42, 0, 1) * 0.12 + (c.braking ? 0.052 : 0)
     wheels.forEach((rotor, i) => {
       rotor.rotation.x = c.spin

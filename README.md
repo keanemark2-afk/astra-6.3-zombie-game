@@ -2,6 +2,100 @@
 
 **Double-click [Dead Shift.html](Dead%20Shift.html) in Finder to play.** It runs offline in a modern browser with WebGL 2. All game code, music, fonts and artwork travel with that single file. Use Chrome or Safari on a Mac. If Finder opens a text editor, use **Open With** and pick a browser.
 
+[Watch the 38-second gameplay preview with sound](previews/update.mp4) · [Compare walking and sprinting](previews/footsteps.wav) · [Challenges menu](previews/challenges.jpg) · [Marauder 6×6](previews/marauder.jpg)
+
+![The new infected approaching in the motel lot](previews/infected.jpg)
+
+## Meet the neighbours
+
+[Watch a 19-second walking tour with game sound](previews/walking-tour.mp4) · [Maple House 14](previews/maple-house.jpg) · [Clock Hall](previews/clock-hall.jpg) · [Honey Café](previews/honey-cafe.jpg)
+
+![Running down Route 9 in Maple Heights](previews/maple-heights.jpg)
+
+Choose **Open world** at **Sunset Motel** and head west through the garage. Follow the flowering trees to **Maple House 14** on your right. Park, walk through the lit entrance and look for a blue shirt with a gold diamond. Face the scout and press **E** for Swift.
+
+## Road trip through 12 regions
+
+[Watch a 30-second drive with engine sound](previews/route-tour.mp4) · [Choose a starting area](previews/route-picker.jpg) · [Drive through Frostline](previews/frostline.jpg)
+
+Choose **Drag & highway → Speed highway → Drive highway** and hold **W**. The first 4.2 km take you through all 12 regions. Watch for the train over Golden Acres, the flags and clock tower in Bellwick, the gondolas above Frostline and a stunt plane over the Salt Flats. Snow, fallen leaves, road paint and lighting change along the way. The timing panel shows the current area.
+
+![Speed Highway approaching the snowy mountains](previews/frostline.jpg)
+
+- In **Drag & highway** or **Death Race**, open **Start area** and choose a scene. **Shuffle** changes the starting area and order. **Default** restores that event’s original route. The shorter races only cover part of a tour.
+- **R** repeats the same run. The endless highway changes the order after each full tour. Drag and speed runs stay straight so you can compare upgrades.
+- For bends, drive west in **Open World**, **Survival**, **Roadkill Rally** or **Overdrive**. Open World keeps its landmarks in place for the return trip. Take the first supply road at Maple Heights to reach the drift lot.
+
+## Death Race
+
+![Ash, Riot and Viper attack the Comet GT on Route 9](previews/death-race.jpg)
+
+Choose **Death Race** on the title screen, or select a car in **My garage → Parts & tuning → Track → Death Race**. Finish first on the 3 km highway to win **300 CR** and set a best time for that car. The race uses your upgrades. An empty rack gets all three weapons on loan for the race. The loan and any race damage disappear when you leave.
+
+- Hold **W** through the countdown. Steer with **A/D**, boost with **Shift** and change lanes when the missile warning appears.
+- Hold **F** or the left mouse button to attack. The roof gun turns toward a rival within range. Hold **Z** to look back and prioritize rivals behind you.
+- Use **Q** or the wheel to switch while driving. **1** selects rockets, **2** selects the flamethrower and **3** selects the twin shotgun. Each gun cools separately.
+- Each knockout restores up to **16 hull points**. The gates at **1 km** and **2 km** restore your hull and boost and cool all your guns. Knocked-out rivals rejoin the race with different weapons.
+- Press **R** to restart or **G** to go back to the garage. On a controller, use **RT** to drive, **A** to boost, **LB** to cycle, **RB** to fire, **D-pad left** to retry and **R3** for the garage. On touch screens use the stick, **Boost**, **Swap**, **Fire**, **Reset** and the car icon.
+
+## Drag racing and speed highway
+
+![A quarter-mile race starting in Neon Valley](previews/drag.jpg)
+
+Choose **Drag & highway** on the title screen to test your active car. To test a different build, open **My garage**, select any owned car and choose **Drag & highway** or **Parts & tuning → Track**. Starting a test from Open World pauses the trip until you return.
+
+| Run | How to drive | Result |
+| --- | --- | --- |
+| Quarter mile | Hold **W** through the lights, then use **Shift** to boost. Keep your car in its lane. | 402.336 m, 80 CR for winning |
+| One mile | Race the matched rival over a longer distance. Time your boost and let it refill. | 1,609.344 m, 160 CR for winning |
+| Speed highway | Hold **W** to start the clock and **A/D** to change lanes. Use **S** or **Space** to brake. | Endless straight road with kilometre markers, no traffic and no finish line |
+
+Watch the timing panel for elapsed time, 0–100 and 0–200 km/h, quarter-mile time and peak speed. There is no speed governor. Drag races also show your lead or deficit and speed at the finish. Each car saves its quickest sprints and race times, plus its highest highway speed. Boost counts, so compare like-for-like runs by using the same launch and boost strategy.
+
+Press **R** to restart, **V** for the cockpit or **G** to return to the garage. On touch, use the stick, **Boost**, **Reset**, **Cam** and the car icon. On a controller use **RT**, **A**, **D-pad left**, **Y** and **R3**. [See the highway cockpit](previews/highway-test.jpg).
+
+## Challenges
+
+Select **Challenges** on the title screen or press **C**, then choose a mode with **1–4**. The location button switches between Sunset Motel and Midnight Drive-In. Your first win in each mode at each location pays credits into your Open World garage. Returning to the same challenge lets you improve your best score.
+
+| Mode | Time | Objective | First win |
+| --- | ---: | --- | ---: |
+| 1 · Arsenal Rush | 75 s | Get two kills with each of 12 weapons. The game switches guns for you. Each headshot adds two seconds. | 165 CR |
+| 2 · Last Signal | 140 s | Hold three radio zones on foot for 5, 6 and 7 seconds. Meet the helicopter at the marked pad and hold for 3 seconds. | 195 CR |
+| 3 · Boss Rush | 110 s | Kill all three local bosses. You start with armor, a rifle, a shotgun and a launcher. Each of the first two kills restores health and ammo and grants a perk. | 215 CR |
+| 4 · Roadkill Rally | 90 s | Kill at least 36 zombies and pass at least 4 of the 9 green gates before crossing the 2.16 km finish. | 180 CR |
+
+- **Last Signal** saves partial progress when you leave a ring. Drive between radios, then get out to transmit. Each broadcast heals you and restocks ammo. Follow the compass or check the numbered stops on the map.
+- **Roadkill Rally** starts the clock when you accelerate. Every gate adds three seconds, repairs the car, refills boost and cools the turret. Every five rams restore 25% boost. Stop and press **R** to turn around if you miss a gate.
+- **Try any of the 24 cars free.** Select the car name at the bottom of Challenges to open Rally cars. Pick paint and a setup, then choose **Select for rally** or **Try free in Roadkill Rally**. The loan leaves your saved build and credits untouched. You can also browse with the arrows or LB/RB. The default loan is a Marauder 6×6 with the Combat setup.
+
+## Surviving on foot
+
+![Over-the-shoulder view at Sunset Motel](previews/third-person.jpg)
+
+Press **T** on foot, tap **Cam** or use **View** on a controller to switch between first person and an over-the-shoulder view. The camera moves closer near walls. A tight space or a zoomed sniper scope temporarily brings the view back to first person.
+
+Hold **Shift** while moving to run. The first few strides build speed, your character leans into turns and the stride shortens on ramps. Footfalls, arm movement and camera sway follow the same step rhythm. Turn off camera motion in Settings for a steadier view.
+
+Use **X** for a quick punch and **K** for a kick. **U** toggles fists, which also maps punch and kick to the left and right mouse buttons. On touch, tap **Fists** and then **Punch** or **Kick**. On a controller, hold **LT** and tap **D-pad left** to toggle fists, then use **RT** to punch or **LT** to kick.
+
+| Land these hits in succession | Finisher |
+| --- | --- |
+| Punch, punch, kick | Roundhouse against nearby enemies |
+| Punch, punch, punch | Hook |
+| Kick, punch, punch | Uppercut |
+| Punch, kick | Sweeping kick |
+
+Keep the chain going by landing the next hit within about one second. You can queue one follow-up during a strike. Missing breaks the chain. Arsenal Rush and Roadkill Rally keep their challenge-specific loadouts.
+
+Zombies turn to track you, reach before biting, plant their feet and favor a weak leg. Drifters have different faces and civilian outfits. A leg shot makes most ordinary zombies limp for about 2.4 seconds. Skaters glide between pushes. Watch the head and shoulders for an incoming attack.
+
+- **Throw a decoy** with **H**, D-pad down or **Lure** on touch in Survival, Open World, Boss Rush and Last Signal. It bounces and pulses for six seconds after landing. Ordinary zombies within 16 metres need a clear approach. Bosses ignore it and nearby attackers can still bite. The next throw is ready 22 seconds after the last one.
+- **Listen for footing.** Walking and sprinting use different recordings on wet pavement, indoor floors, dry streets and desert ground. Move slowly for lighter steps. The **Footsteps** slider changes player and zombie footfalls without changing weapons or voices. Stereo groans and footfalls help locate pursuers. In the [24-second audio preview](previews/footsteps.wav), each six-second section goes from walking to sprinting. Listen for the wet lot, an indoor floor, dry pavement and gravel, in that order.
+- **Cycle the lights** with **L** or use **Settings → Flashlight & headlights**. Automatic lights the way indoors and at night. Aim to narrow the beam. Driving extends the headlight range with speed and turns the beams into bends. The other positions force the flashlight or high beams on, or turn the beam off.
+
+### Earlier previews
+
 [Rooftop routes](previews/skyline-map.jpg) · [Basement tunnel](previews/tunnel.jpg) · [Desert Eagle](previews/desert-eagle.wav) · [Pump Shotgun](previews/pump-shotgun.wav) · [Earlier rooftop run](previews/rooftops.mp4)
 
 [Watch 27 seconds of Motor Club gameplay](previews/motor-club.mp4) · [Chiron cockpit](previews/cockpit.jpg) · [Inspect a damaged F40](previews/bodywork.jpg) · [See a rollover](previews/rollover.jpg)
@@ -10,11 +104,49 @@
 
 ## Open world
 
-[Drive from sunset to midnight in 28 seconds with game audio (2.5× speed)](previews/county.mp4) · [Route map and weapons](previews/county-map.jpg)
+[Earlier drive between towns with game audio (2.5× speed)](previews/county.mp4) · [Route map and weapons](previews/county-map.jpg)
 
-Choose your starting town using the location button, then select **Open world**. Press **E** to get into your active car. Your first car is a red Comet GT. Hold **W** through the garage and keep going. Release the steering keys at speed to follow the bends. Hold **Shift** to boost.
+Choose your starting town using the location button, then select **Open world**. Press **E** to get into your active car. Your first car is a red Comet GT. Hold **W** through the garage and use **A/D** through the bends. When you release the steering keys, the wheels return to centre and the car keeps its heading. Slow down before turns. Grass, dirt and snow beyond the road reduce grip and increase stopping distance. Hold **Shift** to boost.
 
 Route 9 links **Sunset Motel** and **Midnight Drive-In** through Summit Pass. The gates are **3.07 km apart**. Turn off at any of 18 intersections, explore the parallel roads or cut across the desert. You can also walk the entire route. There's no timer or wave break. The first time you reach the other town you earn **100 CR**.
+
+### Residents and open doors
+
+All **162 roadside buildings** between the towns have furnished ground floors with front and rear entrances. The upper façades on Route 9 are scenery. Explore bookshops, homes, studios, lodges and the lighthouse. The two pit garages in each town, the drive-in ticket booth and the projection building are open too.
+
+Neon Valley has the busiest sidewalks and lobbies. Maple Heights has quieter streets and many empty houses. In forests and the [mountains](previews/snow-pass.jpg), look for residents in lodges and at supply stops. Residents have 24 jobs and run from danger.
+
+- **Green dots** mark nearby residents. Look at someone from a few steps away and press **E**, tap the **double chevrons** or use **A** on a controller. Talk again for another line. Some residents give health, armor or ammunition once per run when you need it.
+- **Gold dots** identify scouts with a gun to give you. They wear gold caps and a gold diamond on a blue shirt. Their marker turns green after the handoff. The same weapons are available in the gun shop.
+
+### Street encounters
+
+- **Hijack a running vehicle** by getting beside either front door and pressing **E** when **Hijack** appears. Use **D-pad right** on a controller or the **chevrons** on touch. Drivers slow down near pedestrians. You take the actual car at its current speed, with its existing damage, and the driver flees. You can park it and drive it again.
+- **Hit a resident** with **X** to punch, **K** to kick, a melee weapon or a moving vehicle. People stagger or fall and get back up. Witnesses run. Hitting a resident gives no zombie kill credit.
+- **Demand credits** by aiming a gun at someone up close or after hitting them. Face the person and use **E**, **A** on a controller or the **chevrons** on touch when the [Extort prompt](previews/surrender.jpg) appears. Each person carries **6–28 CR** and can pay once per run. If you wait too long they flee.
+
+### Police and wanted stars
+
+A nearby pedestrian or passing driver who sees a crime can call the police. Watch for **Calling police** in the upper right. A call takes about 2.4 seconds. The victim or displaced driver alone won't trigger it. Officers who see a crime radio it in immediately.
+
+- **One star** for assault. **Two stars** for hijacking, hitting a resident with a vehicle or extortion. Further reports and a prolonged chase raise the level to a maximum of five stars. Up to three patrols can respond.
+- **Dispatched** means the call went through. Expect a quicker response in town than on a mountain road. Red and blue dots on the radar mark patrol cars. Officers can park and [follow you on foot](previews/police-officer.jpg).
+- During a [vehicle pursuit](previews/police-chase.jpg), hold **Z** to look behind you. Crossing Summit Pass or switching cars doesn't clear a wanted level. Towing and starting a job are unavailable while a report or pursuit is active.
+- **Searching** means the police are checking the last reported position. Stay out of sight for **19–39 seconds**, depending on your stars. If an officer spots you, the countdown resets.
+- **Arrest in progress** appears when an officer gets within reach on foot or alongside a stopped car. Breaking contact interrupts the arrest. A completed arrest ends the current job and costs **25 CR per star**, up to your available balance. Play continues at the scene.
+
+### Where to find the scouts
+
+Head west from the listed town and look on the right. Distances start at the Route 9 gate.
+
+| Start | Distance from gate | Building | Gun |
+| --- | --- | --- | --- |
+| Sunset Motel | 67 m | Maple House 14 in Maple Heights | Swift |
+| Sunset Motel | 728 m | Clock Hall in Bellwick | Halo |
+| Midnight Drive-In | 56 m | Honey Café in Neon Valley | Glacier |
+| Midnight Drive-In | 1,016 m | Clock Hall in Bellwick | Sunlance |
+
+### Supply stops
 
 Press **Tab** and select a stop to mark the weapon case. The gold arrow shows its direction and distance. Select it again to clear the pin. Park with **E**, walk inside and press **E** by the blue case. You'll get the weapon with full ammo, **35 CR** and up to **15 armor**. Searching all six adds **350 CR** and you can keep exploring.
 
@@ -31,22 +163,98 @@ The two towns and six stops have **68 parked vehicles** you can drive. Another *
 
 ### Garage and car shop
 
+![Seven additions to the showroom with factory paint, prices, speed ratings and impact ratings](previews/new-cars.jpg)
+
 Press **G** during Open World for **My garage**. From the title screen, **G** opens **Car shop**. Click the right stick on a controller or tap the gold car icon on a phone. Drag to turn the model, use the arrows to browse, and tap a paint swatch to preview a color. The title screen’s **Drive in open world** starts you in your chosen car.
 
-- **Park and collect.** Press **Tab → Garage** and follow the arrow. The turquoise drive-through is on the starting road in each town. Line up down the middle and keep holding **W**. With the route selected, the car brakes in the bay. Release the throttle before pulling away. Press **G** to work on the car or **E** to park and leave on foot. Bringing back a street car adds that model to your collection.
-- **Buy and swap.** Buy a car in the shop, then choose **Drive out** at either garage. Away from the bay, **Route to garage** marks where to collect it. Your collection holds all seven street models and ten showroom cars.
-- **Upgrade.** Engine, Street tires, Turbo and Ram kit each have three levels per car. The first levels cost 65, 50, 60 and 45 CR respectively. Higher levels cost twice and three times those amounts. Choose from nine free paint options, including the factory finish.
-- **Repair.** Head-on collisions crumple panels, side hits can roll another car, and wrecks can set off pileups. A damaged car loses some top speed. Check its condition and inspect the dents with **G**. A garage visit repairs the car and refills boost. Outside a job, **Tow & repair current car** is free when stopped or damaged.
+- **Park and collect.** Press **Tab → Garage** and follow the arrow. The turquoise drive-through is on the starting road in each town. Line up down the middle and brake in the bay with **S** or **Space**. The route arrow only gives directions. Press **G** to work on the car or **E** to park and leave on foot. Bringing back a street car adds that model to your collection.
+- **Buy and swap.** Buy a car in the shop, then choose **Drive out** at either garage. Away from the bay, **Route to garage** marks where to collect it. Your collection holds all seven street models and 17 showroom cars. The RX-7 costs 95 CR, within your starting budget.
+- **Customize.** Open **Parts & tuning** for all nine parts, or buy the next Engine, Street tires, Boost tank or Ram kit level directly from the garage. Choose from nine free paint options, including the factory finish.
+- **Repair.** Head-on collisions crumple panels, side hits can roll another car, and wrecks can set off pileups. Damage lowers the speed rating. Check its condition and inspect the dents with **G**. A garage visit repairs the car and refills boost. Outside a job, **Tow & repair current car** is free when stopped or damaged.
 
 | Showroom car | Price | Showroom car | Price |
 | --- | ---: | --- | ---: |
+| Mazda RX-7 Spirit R | 95 CR | Ferrari F40 | 625 CR |
+| BMW M3 E30 | 165 CR | Chevrolet Corvette Z06 | 720 CR |
 | Nissan GT-R Nismo | 245 CR | Ferrari 458 Italia | 780 CR |
-| Dodge Challenger SRT | 315 CR | McLaren 720S | 910 CR |
-| Lamborghini Countach | 420 CR | Lamborghini Aventador SVJ | 1,080 CR |
-| Porsche 911 GT3 RS | 535 CR | Koenigsegg Jesko | 1,460 CR |
-| Ferrari F40 | 625 CR | Bugatti Chiron | 1,750 CR |
+| Toyota Supra RZ | 295 CR | McLaren 720S | 910 CR |
+| Dodge Challenger SRT | 315 CR | Lamborghini Aventador SVJ | 1,080 CR |
+| Ford Mustang Mach 1 | 365 CR | Ford GT | 1,220 CR |
+| Lamborghini Countach | 420 CR | Koenigsegg Jesko | 1,460 CR |
+| Marauder 6×6 | 510 CR | Bugatti Chiron | 1,750 CR |
+| Porsche 911 GT3 RS | 535 CR | | |
 
 These are original, stylized 3D models. Sizes, performance and prices are tuned for the game.
+
+### Parts & tuning
+
+![Fitted and preview performance for a Comet GT turbocharger upgrade](previews/workshop.jpg)
+
+Press **G** in Open World, select an owned car and open **Parts & tuning** with **T**. From the title screen, choose **Car shop → My garage** first. Tap or click a part to see what the next level would change.
+
+- **Buy & fit** installs the next level immediately. Each level costs its number times the first price. For example, a level 4 engine costs 260 CR. There is no final level.
+- **Stock** previews the factory part. Use **− / +** or the **left / right arrows** to select a level, then **Fit** to install it free. **New** returns to the next level for sale. Bought parts stay with that car when removed, even after a reload.
+- **Final drive** changes immediately for free. **Short** gives 21% more launch thrust with an 11% lower speed rating. **Tall** raises the rating by 17% with 11% less thrust. **Standard** restores factory gearing.
+- **Done** or **Esc** returns to My garage. Changes save per car and apply to your current personal vehicle. Rally uses installed parts when you choose a car you own.
+
+| Part | First level | Effect per level |
+| --- | ---: | --- |
+| Engine | 65 CR | +12% thrust and +6% speed rating |
+| Turbocharger | 70 CR | +16% thrust and +4% speed rating |
+| Gearbox | 55 CR | +10% speed rating and faster shifts |
+| Flywheel | 35 CR | +9% thrust and faster shifts |
+| Aero kit | 40 CR | +7% speed rating and +5% grip |
+| Boost tank | 60 CR | +25% boost duration and refill rate |
+| Street tires | 50 CR | +10% grip, steering and braking |
+| Brake kit | 30 CR | +18% braking force |
+| Ram kit | 45 CR | +30% impact mass and less damage to the driver |
+
+The first number is the fitted value. The second shows the preview, with improvements in green. The workshop simulates an undamaged car on a straight highway without boost. **0–100** measures launch time, **At 400 m** measures speed after 400 metres and **100–0** measures braking distance.
+
+Forward speed and acceleration have no fixed cap. The speed rating shows where acceleration starts to taper more sharply. Keep holding the throttle to go faster. The Comet GT reaches about **200 km/h in 10 seconds** on a clear highway. With a level 5 engine, level 3 gearbox and level 3 turbocharger it reaches **354 km/h** in the same test.
+
+### Fine tune
+
+Open **Parts & tuning → Fine tune**. Adjust any setting from −10 to +10 in single steps with the **− / +** controls. Changes are free and saved immediately for that car. **Reset five adjustments** returns the dials to neutral while keeping purchased parts, final drive and paint.
+
+| Adjustment | Lower | Higher |
+| --- | --- | --- |
+| Gear length | Quicker launch | Higher speed rating |
+| Downforce | Less drag | More grip and braking force |
+| Steering | Gentler response | Sharper turns |
+| Brake force | Gradual stops | Shorter stops |
+| Boost mix | Longer boost | More boost power |
+
+[See the tuning controls](previews/fine-tune.jpg). Switch to **Track** to measure the effect on the road.
+
+### Roof weapons
+
+![All three roof weapons fitted on a Comet GT](previews/roof-weapons.jpg)
+
+Choose **My garage → Parts & tuning → Weapons** to fit up to three weapons per car. Buying or upgrading a weapon selects it and leaves the others fitted. Select a weapon and choose **Remove** to take just that one off. Refit owned weapons for free. Each further level costs the base price times the new level, adds 23% of base damage and reduces heat per shot.
+
+| Mount | First level | Use |
+| --- | ---: | --- |
+| Rocket pod | 95 CR | Launch explosive rockets up to 64 m, with a 6 m blast radius |
+| Flamethrower | 70 CR | Ignite groups in a 13 m cone |
+| Twin shotgun | 55 CR | Hit multiple enemies within 22 m, with the strongest hit up close |
+
+Switch with **Q**, the mouse wheel, **LB** or **Swap**. Use **1**, **2** or **3** to select a specific fitted weapon. Hold **F**, the left mouse button, **Fire** or **RB** to shoot. Each weapon has its own heat meter and cools even when stowed.
+
+In Open World and Roadkill Rally the gun tracks visible zombies ahead, even while parked. Removing all manual weapons restores the automatic turret on cars with the Combat setup. In Death Race the gun can turn all the way around to engage other drivers. Weapons stay inactive in drag races and on the speed highway.
+
+### Drive setups
+
+Use the four buttons under the car preview. The garage saves a free setup for each owned car. All installed parts and your final drive still apply.
+
+| Setup | What changes |
+| --- | --- |
+| Street | Balanced handling and standard speed rating |
+| Track | 13.5% more thrust, stronger brakes and tighter grip. Speed rating drops by 4%. |
+| Drift | Faster steering and a looser rear axle for longer slides |
+| Combat | A roof turret fires automatically at visible zombies ahead within 33 metres while you move. Ramming mass increases 14% and speed rating drops 7%. |
+
+Watch the turret heat gauge. If the barrel overheats, firing stops for a little over two seconds. It cools even while you are out of the car.
 
 ### Earning credits
 
@@ -72,22 +280,22 @@ Each race has two rivals. Finish first to earn the full base reward, second for 
 
 [Watch an 18-second run with sound](previews/overdrive.mp4)
 
-Pick a map and click **Overdrive**. Each map has its own repeatable Route 9 course. The Comet accelerates and follows the bends automatically. Tap **A/D** or **←/→** to move one lane, hold to cross several. **Shift** boosts, **Space** brakes and **V** switches cameras. On a controller, steer with the left stick, hold A to boost and B to brake. On touch, drag the stick and use the driving buttons.
+Pick a map and click **Overdrive**. Each map has its own repeatable Route 9 course. The timed event sets the pace. Steer continuously with **A/D** or **←/→** and straighten out after each lane change. Hitting a guardrail hard breaks your chain. **Shift** boosts, **Space** brakes and **V** switches cameras. On a controller, steer with the left stick, hold A to boost and B to brake. On touch, drag the stick and use the driving buttons.
 
 - You start with **60 seconds**. Pink clocks add three seconds. Crashing into a red barrier costs two seconds and breaks your chain.
 - Aim for gold bolts, zombie packs and cyan ramps. Bolts refill boost. Jump over barriers or boost through them for points.
 - Score again within 3.5 seconds to keep the chain going. Every five hits raise your multiplier up to ×5. Fill the 12 segments to trigger five seconds of free boost, a bolt magnet and double points up to ×10.
-- Finish with **25,000 points** to unlock cyan underglow on every car in all three modes. Boost turns the lights pink. The unlock and the separate Overdrive record are saved in this browser when local storage is available.
+- Finish with **25,000 points** to unlock cyan underglow on every car across game modes. Boost turns the lights pink. The unlock and the separate Overdrive record are saved in this browser when local storage is available.
 
 ## Survival highway
 
-[Watch the drive with sound](previews/route9.mp4) · [Starlight Bridge](previews/route9.jpg) · [Driver’s view](previews/driver.jpg) · [Neon Valley at night](previews/neon-valley.jpg)
+[Earlier highway drive with sound](previews/route9.mp4) · [Starlight Bridge](previews/route9.jpg) · [Driver’s view](previews/driver.jpg) · [Neon Valley at night](previews/neon-valley.jpg)
 
 Press **E** at the start of either map, then hold **W**. The red Comet GT points straight at Route 9. Drive through the garage, cross the circuit and continue under the west exit sign. You can leave right away. The gates are an optional challenge.
 
-In **Survival**, Route 9 continues indefinitely. Salt Flats, Red Rock Pass, Starlight Bridge and Neon Valley repeat every 768 metres while the distance counter keeps climbing. Zombies can still catch up with you, and waves continue on the road. Ease off the throttle, turn around and follow the eastbound signs to return. **Tab** shows the road, your heading and distance to town. You can park, get out, fight and get back in anywhere along the highway.
+In **Survival**, Route 9 continues indefinitely. The road winds through 12 regions over 3.07 km before the scenery repeats. The order depends on which town you leave. Zombies can still catch up with you, and waves continue on the road. Ease off the throttle, turn around and follow the eastbound signs to return. **Tab** shows the road, your heading and distance to town. You can park, get out, fight and get back in anywhere along the highway.
 
-Hold **Shift** while accelerating to boost. The meter recharges when boost is off. On the highway, release the steering keys at cruising speed to let the car follow gentle bends. Steer or pull the handbrake to take over. **V** switches between the chase camera and the dashboard. The cockpit speedometer scales to your build, up to 480 km/h. A gear display and shift lights track the engine. On wide screens in Balanced or High graphics, the rear-view mirror shows traffic and rivals. Hold **Z** for a full rear view on any setting. **H** fires a sonic blast when the horn is charged. It damages zombies within 12 metres and stuns ordinary enemies. Solid cover blocks the blast. The horn still honks during the nine-second recharge.
+Hold **Shift** while accelerating to boost. The meter recharges when boost is off. Steer through every bend with **A/D** and ease off the throttle before tight corners. **V** switches between the chase camera and the dashboard. The cockpit speedometer expands as you accelerate past the last marking. A gear display and shift lights track the engine. On wide screens in Balanced or High graphics, the rear-view mirror shows traffic and rivals. Hold **Z** for a full rear view on any setting. **H** fires a sonic blast when the horn is charged. It damages zombies within 12 metres and stuns ordinary enemies. Solid cover blocks the blast. The horn still honks during the nine-second recharge.
 
 ## Driving and melee
 
@@ -176,15 +384,25 @@ On wave 5, [the Warden](previews/warden.jpg) sends two successive shockwaves acr
 | Action | Keyboard and mouse | Standard controller |
 | --- | --- | --- |
 | Move and look | W A S D and mouse | Left and right sticks |
-| Enter or park and exit a vehicle | E | D-pad right |
+| Enter, hijack or park and exit a vehicle | E | D-pad right |
+| Extort a resident up close | Aim or strike, then E | Aim or strike, then A |
 | Open World garage, shop and jobs | G for garage, J for jobs | Click right stick (R3) |
-| Turn around when stopped in Open World | R | D-pad left |
+| Turn around when stopped in Open World or Roadkill Rally | R | D-pad left |
 | Accelerate, brake and reverse | W and S | RT and LT |
 | Steer | A and D | Left stick |
 | Handbrake | Space | B |
 | Boost while accelerating | Hold Shift | Hold A |
 | Switch driving camera | V | Y |
-| Horn | H | Click left stick |
+| Fire a fitted roof weapon | F or left mouse button | RB |
+| Switch roof weapons | Q, wheel or 1–3 | LB |
+| Restart Death Race, a drag race or a highway run | R | D-pad left |
+| Return from track to garage | G | R3 |
+| Toggle third person on foot | T | View |
+| Toggle fists | U | LT + D-pad left |
+| Punch / kick | X / K, or left / right mouse buttons in fists mode | RT / LT in fists mode |
+| Sonic horn in a car | H | Click left stick |
+| Throw a decoy on foot | H | D-pad down |
+| Flashlight and headlights | L | Settings |
 | Look back | Hold Z or right mouse button | Hold X |
 | Switch between bat, axe and gun | C | D-pad left |
 | Light and heavy swing | Left and right mouse buttons | RT and LT |
@@ -193,13 +411,14 @@ On wave 5, [the Warden](previews/warden.jpg) sends two successive shockwaves acr
 | Dash (outside marked areas) | Space | A |
 | Jump between terraces on the cyan arrows | Space or E | A |
 | Climb a gold ladder in either direction | E or Space | A |
+| Talk to a resident or scout | E | A |
 | Search a blue case, power a breaker or send a signal | E | A |
 | Preview a sound in the main menu Catalog | Enter or click Play sound | A |
 | Reload | R | X |
 | Cycle weapons | Wheel | LB and RB |
 | Return to last weapon | Q or middle click | Y |
-| Open inventory anywhere | Tab or B | D-pad up or down, or View |
-| Open the shop inside the storefront | E, Tab or B | D-pad up or down, or View |
+| Open inventory when available | Tab or B | D-pad up |
+| Open the shop inside the storefront | E, Tab or B | D-pad up |
 | Sell the selected gun at the counter | X or click Sell | X |
 | Return to Service | V | Cycle or use inventory |
 | Open the perk choices | N or Enter | Click right stick (R3) |
@@ -209,11 +428,11 @@ On wave 5, [the Warden](previews/warden.jpg) sends two successive shockwaves acr
 
 Scroll through the shop, select a card and use its purchase button. Arrow keys select a card and Enter confirms. The action pauses while browsing. The 15-second break timer keeps running. Press Escape to leave. On touchscreens, tap the ammo icon for the shop or inventory, then **Perk** to choose a perk during a break. The controller uses Xbox-style button names. Press a button to activate a standard-mapped controller. Use A to select and B to go back. A click or keypress may be needed to enable sound.
 
-On a touchscreen, play in landscape. Drag the left stick to move, push it to the edge to sprint, and swipe the right side to look. Hold the large crosshair button to fire and drag it to adjust your aim. Tap the focus button to toggle zoom. Tap the double chevrons to use a terminal, search a case, climb at a ladder, jump at the arrows or dash elsewhere. Aim assist for touch and controllers can be changed in Settings.
+On a touchscreen, play in landscape. Drag the left stick to move, push it to the edge to sprint, and swipe the right side to look. Hold the large crosshair button to fire and drag it to adjust your aim. Tap the focus button to toggle zoom. Tap the double chevrons to talk, use a terminal, search a case, climb at a ladder, jump at the arrows or dash elsewhere. Aim assist for touch and controllers can be changed in Settings.
 
 ## Gun shop
 
-The main menu **Catalog** lets you hear all 31 gun sounds. Select any card and choose **Play sound**. You can preview the whole collection without buying anything.
+The main menu **Catalog** lets you hear all 35 gun sounds. Select any card and choose **Play sound**. You can preview the whole collection without buying anything.
 
 Both maps have a [shop counter](previews/pegboard.jpg) between the starting area and the south street. Shop during combat or at a break. Buying a gun equips it immediately. Sell a purchased gun for half its price, rounded down. Service always stays with you. Trading leaves your score intact.
 
@@ -256,24 +475,30 @@ First aid costs 45 CR and restores up to 50 health. An ammo crate costs 65 CR an
 | Wheel | Coyote | 240 CR | Lever rifle that chambers one round from reserves on a headshot |
 | Wheel | Backdraft | 340 CR | Seven incendiary pellets with heavy knockback |
 | Wheel | Volta | 525 CR | Piercing arc carbine with chain lightning every fourth shot |
+| Wheel | Swift | 100 CR | Fires a pair of shots with a stronger second round |
+| Wheel | Glacier | 280 CR | Fires three freezing bolts in a horizontal fan that narrows when aiming |
+| Wheel | Halo | 390 CR | Automatic fire and 4 armor restored per kill, up to 50 |
+| Wheel | Sunlance | 465 CR | A piercing beam gains 50% base damage per additional target, up to double damage |
 
 ## Troubleshooting
 
 - If the browser prevents mouse capture, hold a mouse button and drag to turn. The arrow keys also turn, F fires, and Z aims. Press Esc to release captured input.
 - To check sound, open **Catalog**, select a gun and choose **Play sound**. Press **M** to toggle mute. The **Music** slider also controls the driving theme.
 - If movement feels uneven, try **Settings → Graphics → Performance**. Check browser hardware acceleration if WebGL is unavailable.
-- If the browser loses its graphics connection, gameplay pauses. Once the picture returns, resume in Performance mode. This recovery leaves your saved graphics setting intact. Change the graphics setting or reload to restore full detail.
+- If the browser loses its graphics connection, gameplay pauses. The game tries to restore the picture in Performance mode while keeping your current run. If needed, select **Retry graphics**. Once the picture returns, press **Resume**. Your saved graphics setting stays intact.
 - Camera motion and blood effects have separate switches. Disable camera motion to reduce the impact kick and slow motion. Disable blood to remove spray, stains and bloody tire tracks. The game contains horror artwork and bright flashes.
 
 ## Source and tests
 
 The source uses TypeScript, Three.js and Web Audio. Files in `src/` contain the fixed-step game simulation, arenas, animation, rendering, controls and UI. The [artwork notes](art/README.md) include the original image files and exact prompts. The bundled HTML includes the Three.js and font licenses.
 
+The Sound plugin supplied the original footsteps, creature voices and helicopter sound. The game decodes one 32 kHz PCM bank in `audio/footsteps.wav` with 98 foot and sole sounds, eight vocal cues and a seamless rotor loop. `src/foley.ts` shuffles takes, varies pitch and pans sound relative to the camera. `scripts/footsteps.mjs` documents the cuts and recuts the bank with FFmpeg when the original WAV sessions are present in `.test/sound/`. The shipped bank and cue table are enough for normal builds.
+
 The Sound plugin supplied six recordings for the engine, road effects, creatures, combat, interface and driving music. The offline build includes 35 edited cues in `audio/route9.wav`. The mixer in `src/mix.ts` blends the engine recordings by load and RPM, adds tire and wind noise, and layers the new effects with the individual weapon sounds. Passing engines shift in pitch and stereo position. Crash sounds layer metal, glass, tires and low impacts based on contact speed. The driving theme follows the **Music** slider. To recut the bank locally, `node scripts/soundpack.mjs` reads the six original WAV files in `.test/sound/` with FFmpeg. Regular builds use the included bank and cue table.
 
 The [original Audacity project](audio/Dead-Shift-28.aup3) contains four original sound layers and 28 labeled one-second cues in the order of `GUNS` in `src/content.ts`. The original weapon mix replaces the Desert Eagle and all seven shotguns with original effects rendered by [impact.mjs](scripts/impact.mjs). The design draws on a [sound effect description](https://soundfxcenter.com/download-sound/desert-eagle-firing-sound-effect/) and [Mark Kilborn’s game audio layering guide](https://blog.prosoundeffects.com/how-to-sound-design-first-person-shooter-gunshot-sound-effects-with-mark-kilborn).
 
-To reproduce the base gun sounds from the Audacity project, export the full 28 seconds as a 44.1 kHz mono 16-bit PCM [WAV](audio/shots.wav). Run `node --import tsx scripts/impact.mjs` to replace those eight one-second slots, append the Coyote, Backdraft and Volta cues and refresh both audio previews. Then rebuild the HTML. The game decodes the cues once, varies the pitch slightly in play and adds a short stereo echo indoors. Run `node --import tsx scripts/soundstage.mjs` to regenerate the unmixed tracks in `.test/soundstage/`. Earlier [Audacity 3](audio/Dead-Shift-Mix.aup3) and [Audacity 4](audio/Dead-Shift-FX.aup4) projects are preserved.
+To reproduce the base gun sounds from the Audacity project, export the full 28 seconds as a 44.1 kHz mono 16-bit PCM [WAV](audio/shots.wav). Run `node --import tsx scripts/impact.mjs` to replace those eight one-second slots, append the Coyote, Backdraft, Volta, Swift, Glacier, Halo and Sunlance cues and refresh both audio previews. Then rebuild the HTML. The game decodes the cues once, varies the pitch slightly in play and adds a short stereo echo indoors. Run `node --import tsx scripts/soundstage.mjs` to regenerate the unmixed tracks in `.test/soundstage/`. Earlier [Audacity 3](audio/Dead-Shift-Mix.aup3) and [Audacity 4](audio/Dead-Shift-FX.aup4) projects are preserved.
 
 For development, use Node.js 22 and run `npm ci`. The following commands are optional for players.
 
@@ -287,23 +512,40 @@ For development, use Node.js 22 and run `npm ci`. The following commands are opt
 | `npm run test:e2e -- --chrome` | Check menus, gameplay, weapon selection, defeat and retry using installed Chrome. |
 | `npm run test:e2e -- --production --chrome` | Run a renamed copy of the release file from an empty temporary folder. |
 | `npm run test:e2e -- --stability --chrome` | Switch towns and graphics presets, simulate a WebGL interruption and check recovery. |
+| `npm run test:e2e -- --recovery --chrome --no-speakers` | Deny a graphics request, interrupt a timed run twice and verify automatic and manual recovery. |
+| `npm run test:e2e -- --challenges --chrome --no-speakers` | Exercise all four challenges, retry, rewards, loan cars, decoys and saved records. Add `--mobile` to check touch input. |
+| `npm run test:e2e -- --foley --chrome --no-speakers` | Render the game mixer offline and check both paces, surface layers, silence, spatial sound and the helicopter. |
+| `npm run test:e2e -- --infected --chrome --no-speakers` | Check animation joints, skin weights, flashlight operation, mesh size and the different enemy looks. |
 | `npm run test:e2e -- --club --chrome` | Win a race, buy and upgrade a car, reload, navigate to the garage, park and take jobs. |
-| `npm run test:e2e -- --fleet --chrome` | Swap all 17 vehicles three times, check custom paint and ram kits, and test graphics resource use. |
+| `npm run test:e2e -- --fleet --chrome` | Swap all 24 vehicles three times, check custom paint and ram kits, and test graphics resource use. |
+| `npm run test:e2e -- --scenery --chrome --no-speakers` | Check start areas, Shuffle, Default and retry. Add `--mobile` for touch and rotation. |
+| `npm run test:e2e -- --routes --chrome --no-speakers` | Drive the scenic routes, check the scenery pool over 100 km in each direction and capture district screenshots. |
+| `npm run test:e2e -- --route-art --chrome --no-speakers` | Regenerate the 12 garage thumbnails from the game. Run the build again to include them. |
+| `npm run test:e2e -- --route-preview --chrome --no-speakers` | Record a 30-second Speed Highway tour to `.test/route-tour.mp4` with FFmpeg. |
+| `npm run test:e2e -- --death --chrome --no-speakers` | Verify a wreck, retry, win, reward, saved time, three fitted weapons and switching on the road. Add `--mobile` for touch controls. |
+| `npm run test:e2e -- --roadlab --chrome --no-speakers` | Check a drag race, free runs, cockpit, roof mount, personal bests and return to an active world. |
+| `npm run test:e2e -- --brawl --chrome --no-speakers` | Check the shoulder camera, fists mode and strike poses. Add `--mobile` to test touch input. |
+| `npm run test:e2e -- --workshop --chrome --no-speakers` | Buy and refit parts, reload the garage, and verify live gearing and acceleration changes. Add `--mobile` for touch screens. |
 | `npm run test:e2e -- --club-art --chrome` | Inspect every showroom model and the responsive garage. |
 | `npm run test:e2e -- --club-touch --mobile --chrome` | Use touch controls in both orientations for upgrades, navigation, races, towing and parking. |
 | `npm run test:e2e -- --crash --chrome` | Verify head-on, offset, side and cockpit impacts, rollover, deformation and repair. |
 | `npm run test:e2e -- --impact --chrome` | Check zombie impacts, awards, tumble animations and the blood switch. |
+| `npm run test:e2e -- --neighbours --chrome --no-speakers` | Check regional crowds, running, interiors, scout supplies, extortion and a moving hijack. Add `--mobile` for the small screen layout. |
+| `npm run test:e2e -- --police --chrome --no-speakers` | Check a witness call, pursuit, siren, arrest, fine and a two-star vehicle chase. Add `--mobile` to check touch controls. |
+| `npm run test:e2e -- --walking-tour --chrome --no-speakers` | Use FFmpeg to capture the staged walking tour in `.test/walking-tour.mp4` with scripted controls and game effects. |
 | `npm run test:e2e -- --world --chrome` | Drive through the pass, check the map, open cases, switch cars and return to Survival. |
 | `npm run test:e2e -- --overdrive --chrome` | Race on both courses and verify steering, jumps, boost, pause, results, replay and persistent underglow. |
 | `npm run test:e2e -- --cabin --chrome` | Verify the live mirror, gear display and high-speed gauges. |
 | `npm run test:e2e -- --freeway --chrome` | Drive out of both maps and check the cameras, boost, sound levels, map and parking. |
-| `npm run test:e2e -- --shortcuts --chrome --no-speakers` | Check audio levels, mute and all 31 guns through Chrome’s silent Web Audio output. This test option also works with `--freeway` on computers without a working audio device. |
+| `npm run test:e2e -- --shortcuts --chrome --no-speakers` | Check audio levels, mute and all 35 guns through Chrome’s silent Web Audio output. This test option also works with `--freeway` on computers without a working audio device. |
 | `npm run test:e2e -- --driving --chrome` | Check driving, parking, circuit gates, melee weapons and inventory on both maps. |
-| `npm run test:e2e -- --motel --chrome` | Check all 31 gun sounds, walk through the north wing and test the ladder and jump controls. |
+| `npm run test:e2e -- --motel --chrome` | Check all 35 gun sounds, walk through the north wing and test the ladder and jump controls. |
 | `npm run test:e2e -- --west --chrome` | Visit both west lots, capture the vault and sell the equipped gun. |
 | `npm run test:e2e -- --heights --chrome` | Walk down to B1, activate a breaker, climb to the roof, transmit, jump and check automatic wave starts. |
 | `npm run test:e2e -- --street --chrome` | Walk inside all eight new buildings, search cases and check the inventory map. |
 | `npm run test:e2e -- --survival --chrome` | Play both campaigns with scripted controls, then enter endless mode. |
+
+Use `npm run test:e2e -- --update-preview --chrome --no-speakers` with FFmpeg to capture the [38-second preview](previews/update.mp4) in `.test/update.mp4`. This staged tour uses scripted controls, arranged spawns and cuts between challenges. It records the game camera and stereo effects at normal speed with music disabled.
 
 To record the highway preview with scripted controls and the game’s audio, use `npm run test:e2e -- --drive-preview --chrome` with FFmpeg installed. The recording goes to `.test/route9.mp4`. Use `--race-preview` instead of `--drive-preview` to record Overdrive to `.test/overdrive.mp4`. Use `--world-preview` for the full trip to the drive-in at 2.5× speed in `.test/county.mp4`.
 

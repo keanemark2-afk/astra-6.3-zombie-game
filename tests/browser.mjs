@@ -1,5 +1,19 @@
+import { roadInput } from './roadInput.mjs'
+import { police } from './police.mjs'
+import { neighbours, walkingTour } from './neighbours.mjs'
+import { routePreview } from './routePreview.mjs'
+import { scenery } from './scenery.mjs'
+import { routeArt } from './routeArt.mjs'
+import { routes } from './routes.mjs'
+import { updatePreview } from './updatePreview.mjs'
+import { foley } from './foley.mjs'
+import { challenges } from './challenges.mjs'
+import { infected } from './infected.mjs'
 import { crashes } from './crashes.mjs'
 import { impact } from './impact.mjs'
+import { deathRace } from './deathRace.mjs'
+import { roadLab, brawl } from './roadLab.mjs'
+import { workshop } from './workshop.mjs'
 import { club, clubTouch, fleet } from './club.mjs'
 import { world } from './world.mjs'
 import { overdrive } from './overdrive.mjs'
@@ -24,6 +38,7 @@ import { production } from './production.mjs'
 import { shortcuts } from './shortcuts.mjs'
 import { controller } from './controller.mjs'
 import { stability } from './stability.mjs'
+import { limitGraphics, recovery } from './recovery.mjs'
 import { preview as recordPreview } from './preview.mjs'
 const flag = (s) => process.argv.includes('--' + s)
 const preview = flag('scene'),
@@ -57,7 +72,19 @@ try {
   })
   // Chromium can run its normal real-time mixer without a physical audio
   // device. All decoding, gains, timing and analyser checks are unchanged.
-  if (flag('no-speakers')) {
+  if (flag('no-speakers') && flag('webkit')) {
+    // Keep the WebKit audio graph running, routing the test's final mix
+    // to an unplayed media stream instead of the physical output.
+    await page.addInitScript(() => {
+      const NativeAudio = window.AudioContext
+      window.AudioContext = class extends NativeAudio {
+        constructor(options) {
+          super(options)
+          Object.defineProperty(this, 'destination', { value: this.createMediaStreamDestination() })
+        }
+      }
+    })
+  } else if (flag('no-speakers')) {
     await page.addInitScript(() => {
       const NativeAudio = window.AudioContext
       window.AudioContext = class extends NativeAudio {
@@ -87,6 +114,8 @@ try {
   page.on('request', (req) => {
     if (/^https?:/.test(req.url())) errors.push('Network request: ' + req.url())
   })
+  if (flag('recovery')) await page.addInitScript(limitGraphics)
+  if (!prod) await page.addInitScript({ content: 'window.roadInput = ' + roadInput.toString() })
   await page.goto(pathToFileURL(entry).href)
   if (preview) {
     await page.waitForFunction(() => !!window.see, null, { timeout: 12000 })
@@ -96,9 +125,24 @@ try {
       await page.screenshot({ path: '.test/view' + i + '.jpg', quality: 94 })
     }
   } else if (prod) await production(page)
+  else if (flag('walking-tour')) await walkingTour(page)
+  else if (flag('police')) await police(page, flag('mobile'))
+  else if (flag('neighbours')) await neighbours(page, flag('mobile'))
+  else if (flag('scenery')) await scenery(page, flag('mobile'))
+  else if (flag('route-preview')) await routePreview(page)
+  else if (flag('route-art')) await routeArt(page)
+  else if (flag('routes')) await routes(page, flag('mobile'))
+  else if (flag('death')) await deathRace(page, flag('mobile'))
+  else if (flag('brawl')) await brawl(page, flag('mobile'))
+  else if (flag('roadlab')) await roadLab(page, flag('mobile'))
+  else if (flag('workshop')) await workshop(page, flag('mobile'))
   else if (flag('club-touch')) await clubTouch(page)
   else if (flag('fleet')) await fleet(page)
   else if (flag('crash')) await crashes(page)
+  else if (flag('update-preview')) await updatePreview(page)
+  else if (flag('foley')) await foley(page)
+  else if (flag('challenges')) await challenges(page, flag('mobile'))
+  else if (flag('infected')) await infected(page)
   else if (flag('impact')) await impact(page)
   else if (flag('club') || flag('club-art')) await club(page, flag('club-art'))
   else if (flag('club-preview')) await drivePreview(page, false, true, true)
@@ -117,6 +161,7 @@ try {
   else if (flag('survival')) await survival(page)
   else if (flag('shortcuts')) await shortcuts(page)
   else if (flag('controller')) await controller(page)
+  else if (flag('recovery')) await recovery(page)
   else if (flag('stability')) await stability(page)
   else if (flag('record')) await recordPreview(page)
   else if (flag('visual')) await visual(page)

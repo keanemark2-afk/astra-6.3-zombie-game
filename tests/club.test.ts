@@ -1,3 +1,4 @@
+import { roadInput } from './roadInput.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ARENAS, MOTEL } from '../src/arena'
@@ -22,7 +23,7 @@ function setup(id: Make = 'car', map = MOTEL, max = false) {
   if (id !== 'car' || max) c.credits = 30000
   if (premium.some((q) => q === id)) assert.ok(c.buy(id))
   else assert.ok(c.claim(id))
-  if (max) for (let i = 0; i < 4; i++) while (c.upgrade(id, i)) {}
+  if (max) for (let i = 0; i < 4; i++) for (let level = 1; level <= 3; level++) assert.ok(c.upgrade(id, i))
   const g = new Game(1, undefined, 312, map)
   g.startWorld(c)
   tick(g, { interact: true })
@@ -30,13 +31,13 @@ function setup(id: Make = 'car', map = MOTEL, max = false) {
   return { g, c, w: g.world!, car: g.vehicle! }
 }
 
-test('the ten showroom cars can only be unlocked with the shared Open world balance', () => {
+test('the seventeen showroom cars can only be unlocked with the shared Open world balance', () => {
   const c = new Career(),
     shop = new Shop(c),
     survival = new Shop()
   assert.equal(c.credits, 100)
-  assert.equal(makes.length, 17)
-  assert.equal(premium.length, 10)
+  assert.equal(makes.length, 24)
+  assert.equal(premium.length, 17)
   for (const id of premium) {
     const cost = showroom[id].price
     assert.equal(c.claim(id), false)
@@ -56,23 +57,26 @@ test('the ten showroom cars can only be unlocked with the shared Open world bala
   assert.equal(c.select('wagon'), false)
 })
 
-test('engine, tires, boost and ram kits have three paid levels each, per vehicle', () => {
+test('each vehicle can buy and refit all parts beyond the original three levels', () => {
   const c = new Career()
-  c.credits = 5000
+  c.credits = 50000
   c.buy('aventador')
   let expected = c.credits
   assert.equal(c.upgrade('f40', 1), false)
   assert.equal(c.upgrade('car', -1), false)
   for (const [i, upgrade] of upgrades.entries()) {
-    for (let level = 1; level <= 3; level++) {
+    for (let level = 1; level <= 5; level++) {
       const cost = upgrade.base * level
       assert.equal(c.cost('aventador', i), cost)
       expected -= cost
       assert.ok(c.upgrade('aventador', i))
       assert.equal(c.credits, expected)
     }
-    assert.equal(c.cost('aventador', i), 0)
-    assert.equal(c.upgrade('aventador', i), false)
+    assert.equal(c.cost('aventador', i), upgrade.base * 6)
+    assert.ok(c.fit('aventador', i, 0))
+    assert.equal(c.fit('aventador', i, 6), false)
+    assert.ok(c.fit('aventador', i, 5))
+    assert.equal(c.credits, expected)
   }
   assert.deepEqual(c.tune('car'), newTune())
   const a = stats('aventador', c.tune('aventador')!),
@@ -88,7 +92,7 @@ test('a damaged browser save falls back safely and a valid collection, wallet an
     JSON.stringify({
       credits: -3,
       jobs: 4.3,
-      cars: { car: { engine: 44, paint: -1 } },
+      cars: { car: { engine: 4.4, paint: -1 } },
       active: 'f40',
       records: [-1, '1'],
     }),
@@ -135,29 +139,27 @@ test('a damaged browser save falls back safely and a valid collection, wallet an
   }
 })
 for (const map of ARENAS) {
-  test(
-    map.name + ' every owned vehicle fits the starter lane and stops in the garage with the navigator',
-    () => {
-      for (const id of makes) {
-        const { g, c, car, w } = setup(id, map, true)
-        assert.equal(g.atGarage, false)
-        assert.equal(g.driveFromGarage('car'), false)
-        w.garagePin = true
-        tick(g, { forward: 1, boost: true }, 660)
-        assert.ok(inBay(car), id + ' failed to dock, x = ' + car.x)
-        assert.ok(g.atGarage)
-        assert.equal(car.speed, 0)
-        assert.equal(c.active, id)
-        tick(g, { interact: true })
-        assert.equal(g.vehicle, undefined)
-        assert.ok(g.atGarage)
-        assert.ok(g.driveFromGarage('car'))
-        assert.equal(g.vehicle?.kind, 'car')
-        assert.equal(g.cars.filter((v) => v.occupied).length, 1)
-        assert.ok(!g.arena.contact(g.vehicle!, w.colliders, w.here.plan))
-      }
-    },
-  )
+  test(map.name + ' every owned vehicle fits the starter lane and can brake manually in the garage', () => {
+    for (const id of makes) {
+      const { g, c, car, w } = setup(id, map, true)
+      assert.equal(g.atGarage, false)
+      assert.equal(g.driveFromGarage('car'), false)
+      w.garagePin = true
+      for (let j = 0; j < 800 && car.x > bay.x + 2; j++) tick(g, { forward: car.speed < 10 ? 1 : 0 })
+      tick(g, { brake: true }, 90)
+      assert.ok(inBay(car), id + ' failed to dock, x = ' + car.x)
+      assert.ok(g.atGarage)
+      assert.equal(car.speed, 0)
+      assert.equal(c.active, id)
+      tick(g, { interact: true })
+      assert.equal(g.vehicle, undefined)
+      assert.ok(g.atGarage)
+      assert.ok(g.driveFromGarage('car'))
+      assert.equal(g.vehicle?.kind, 'car')
+      assert.equal(g.cars.filter((v) => v.occupied).length, 1)
+      assert.ok(!g.arena.contact(g.vehicle!, w.colliders, w.here.plan))
+    }
+  })
 }
 
 test('parking a street vehicle registers it and upgrades apply to the parked car', () => {
@@ -195,17 +197,9 @@ for (const i of [0, 1, 2]) {
     assert.equal(car.speed, 0)
     let maxTraffic = 0
     for (let j = 0; j < 8400 && w.job; j++) {
-      let strafe = 0
-      if (i === 1 && race.target.d - race.meters < 86 && car.speed > 17) {
-        const sign = Math.sign(Math.sin(car.yaw))
-        const x = car.x - sign * car.speed * 0.26
-        const target =
-          (sign * Math.PI) / 2 -
-          Math.atan(slope(x)) +
-          sign * clamp((lane(car.x) + sign * race.target.offset - car.z) * 0.049, -0.16, 0.16)
-        strafe = clamp((car.yaw - target) * (2 + car.speed * 0.07), -0.83, 0.83)
-      }
-      tick(g, { forward: 1, boost: true, strafe })
+      const offset = i === 1 && race.target.d - race.meters < 86 ? race.target.offset : 0
+      const strafe = roadInput(car, { lane, slope }, offset)
+      tick(g, { forward: car.speed < 80 ? 1 : 0, boost: true, strafe })
       g.events.length = 0
       maxTraffic = Math.max(maxTraffic, w.traffic.nearby.length)
     }
@@ -305,7 +299,7 @@ test('the bounty can be completed by driving down Route 9 and using the horn', (
   const { g, c, w } = setup()
   assert.equal(g.startJob(4), true)
   for (let i = 0; i < 6000 && w.job; i++) {
-    tick(g, { forward: 1, horn: i % 817 === 0 })
+    tick(g, { forward: 1, strafe: roadInput(g.vehicle!, { lane, slope }), horn: i % 817 === 0 })
     g.events.length = 0
   }
   assert.ok(g.kills >= 10)

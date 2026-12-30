@@ -1,3 +1,4 @@
+import { roadInput } from './roadInput.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ARENAS, MOTEL, type Layout } from '../src/arena'
@@ -5,7 +6,7 @@ import { Game, idle, type Input } from '../src/game'
 import { gateReward, models } from '../src/driving'
 import { dist } from '../src/math'
 import { WEST } from '../src/west'
-import { lane, shoulder } from '../src/highway'
+import { lane, slope, shoulder } from '../src/highway'
 
 function run(g: Game, n: number, input: Partial<Input> = {}) {
   for (let j = 0; j < n; j++) g.tick(1 / 90, { ...idle(), ...input })
@@ -88,7 +89,8 @@ for (const arena of ARENAS) {
     const car = g.vehicle!
     run(g, 270, { forward: 1, boost: true, horn: true })
     assert.ok(car.boost < 0.5 && car.boosting)
-    run(g, 6000, { forward: 1, boost: true })
+    const cruise = () => run(g, 1, { forward: 1, boost: true, strafe: roadInput(car, { lane, slope }) })
+    for (let i = 0; i < 6000; i++) cruise()
     assert.ok(car.x < -3000 && car.gear === 6)
     assert.ok(!g.events.some((e) => e.type === 'sound' && e.name === 'crash'))
     run(g, 300, { brake: true })
@@ -98,7 +100,7 @@ for (const arena of ARENAS) {
     interact(g)
     assert.equal(g.vehicle, car)
     car.yaw = -Math.PI / 2
-    for (let i = 0; i < 8200 && car.x < WEST.edge + 10; i++) run(g, 1, { forward: 1, boost: true })
+    for (let i = 0; i < 8200 && car.x < WEST.edge + 10; i++) cruise()
     assert.ok(car.x >= WEST.edge + 10)
     assert.ok(!g.arena.contact(car, g.cars))
   })

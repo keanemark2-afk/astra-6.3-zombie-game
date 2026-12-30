@@ -1,3 +1,6 @@
+import { Atmosphere } from './atmosphere'
+import { countySection, freewaySection } from './routes'
+import { mileage } from './highway'
 import { buildCounty } from './countyView'
 import type { CountyPlan } from './county'
 import { isVehicle, type Car } from './driving'
@@ -268,8 +271,8 @@ function prop(parent: T.Group, s: Shapes, t: Shapes, b: Obstacle, r: () => numbe
 }
 
 function roadside(parent: T.Object3D, r: () => number) {
-  const s = new Shapes(),
-    t = new Shapes()
+  const s = Shapes.scenery(),
+    t = Shapes.scenery()
   // A shuttered garage beyond the service lane.
   s.box(0, 2.28, -2.42, 38.6, 4.56, 4.84, 0x854c48)
   s.box(0, 0.71, 0.041, 36, 1.42, 0.19, 0x2b555c)
@@ -309,8 +312,8 @@ function roadside(parent: T.Object3D, r: () => number) {
   t.mesh(parent, neon, false, false)
 }
 function forecourt(scene: T.Scene, r: () => number, cinema: boolean) {
-  const s = new Shapes(),
-    t = new Shapes()
+  const s = Shapes.scenery(),
+    t = Shapes.scenery()
   if (!cinema) {
     s.box(16.8, 4.485, 10.3, 7.8, 0.53, 11.7, 0x865645)
     s.box(16.8, 4.797, 10.3, 8.01, 0.131, 11.87, 0xf5b575)
@@ -404,8 +407,8 @@ function forecourt(scene: T.Scene, r: () => number, cinema: boolean) {
   t.mesh(scene, neon, false, false)
 }
 function makeSign(group: T.Group) {
-  const s = new Shapes(),
-    t = new Shapes()
+  const s = Shapes.scenery(),
+    t = Shapes.scenery()
   s.box(0, 0.32, 0, 2.26, 0.65, 1.52, 0x9d8880)
   for (const side of [-1, 1]) s.box(0, 0.4, 0.77 * side, 1.94, 0.11, 0.02, 0xc79448)
   s.rod([0, 0.53, 0], [0, 7.68, 0], 0.236, 0x477479, 0.198, 10)
@@ -471,6 +474,7 @@ export class Environment {
   private cinema?: ReturnType<typeof driveIn>
   private towers: ReturnType<typeof buildTowers>
   private street: ReturnType<typeof buildStreet>
+  private air: Atmosphere
   private county?: ReturnType<typeof buildCounty>
   private fleet: ReturnType<typeof motorpool>
   private gates: ReturnType<typeof circuit>
@@ -481,12 +485,13 @@ export class Environment {
     quality = 2,
   ) {
     const rand = rng(363),
-      s = new Shapes(),
-      t = new Shapes()
+      s = Shapes.scenery(),
+      t = Shapes.scenery()
     scene.background = new T.Color(0xe76e69)
     scene.fog = this.fog
     const cinema = arena.theme === 'cinema'
     this.sky = sky(scene, cinema)
+    this.air = new Atmosphere(scene)
     this.ground = new Ground(scene, arena, quality)
     scene.add(this.ambient)
     this.fill.position.set(3, 8, 12)
@@ -574,15 +579,25 @@ export class Environment {
     gore = true,
   ) {
     this.county?.(cam.position, time, caches, !!plan)
-    this.ground.road.update(cam.position.x, !!plan)
+    this.ground.road.update(cam.position.x, !!plan, time)
     this.fleet(cam.position, cars, gore)
     this.gates(passed, !!plan)
     this.towers(time, cam.position, relays)
     this.street(time, caches, cam.position)
     this.doors?.(panels)
     this.venue(time, vaultActive, dist(cam.position, VAULT))
-    const { night, red } = daylight(wave, waveTime, !!this.cinema)
-    this.sky(cam, time, night, red)
+    const { night: base, red } = daylight(wave, waveTime, !!this.cinema)
+    tint(this.fog.color, 0x9b525c, 0x292347, 0x591429, base, red)
+    const night = this.air.update(
+      cam,
+      time,
+      mileage(cam.position.x),
+      96,
+      (i) => (plan ? countySection : freewaySection)(i, !!this.cinema).zone,
+      this.fog.color,
+      base,
+    )
+    this.sky(cam, time, night, red, this.air)
     if (this.cinema) {
       this.cinema(time)
       this.signs[1].intensity = 118 + Math.sin(time * 73) * 16
@@ -594,8 +609,7 @@ export class Environment {
       this.signs[3].intensity = 36 + night * 24
       this.signs[4].intensity = 33 + night * 19
     }
-    tint(this.fog.color, 0x9b525c, 0x292347, 0x591429, night, red)
-    this.fog.density = plan && cam.position.x < WEST.edge ? 0.0118 + night * 0.0015 : 0.0148 + 0.004 * night
+    this.fog.density = cam.position.x < WEST.edge ? 0.0107 + night * 0.0023 : 0.0148 + 0.004 * night
     tint(this.ambient.color, 0xffedf0, 0x8eabff, 0xb9a0e9, night, red)
     tint(this.ambient.groundColor, 0xbc817f, 0x815876, 0x983347, night, red)
     tint(this.fill.color, 0x86c3fc, 0x6095eb, 0xfc555b, night, red)

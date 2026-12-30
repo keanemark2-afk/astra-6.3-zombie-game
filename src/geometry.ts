@@ -1,19 +1,36 @@
 import * as T from 'three'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { TAU } from './math'
 export type Color = string | number | T.Color
 export type XYZ = [number, number, number]
 export type Ring = [y: number, rx: number, rz: number, x?: number, z?: number]
 const v = (a: XYZ) => new T.Vector3(...a)
 const unitBox = new T.BoxGeometry(1, 1, 1)
-const ball = new T.IcosahedronGeometry(1, 1)
-const gem = new T.IcosahedronGeometry(1, 0)
-const cylinders = new Map<number, T.CylinderGeometry>()
+const cornerBox = mergeVertices(unitBox.clone().deleteAttribute('uv').deleteAttribute('normal'))
+// Shapes only copies positions. An indexed sphere keeps 42 shared points
+// instead of 240 triangle corners for every elbow, ear, lamp and pebble.
+const sphere = (detail: number) =>
+  mergeVertices(new T.IcosahedronGeometry(1, detail).deleteAttribute('uv').deleteAttribute('normal'))
+const ball = sphere(1)
+const gem = sphere(0)
+const cylinders = new Map<number, T.BufferGeometry>()
+const flatCylinders = new Map<number, T.BufferGeometry>()
 const up = new T.Vector3(0, 1, 0)
 const identity = new T.Matrix4()
 export const shade = (c: Color, k: number) => new T.Color(c).multiplyScalar(k)
 
 // Build many separate pieces in local coordinates, then submit one vertex-coloured mesh.
 export class Shapes {
+  constructor(private readonly smoothFaces = false) {}
+  private flat = false
+  // Static town materials use triangle derivatives for flat normals or
+  // are unlit. Keep just eight corners per block and one rim per tube.
+  // Smooth, skinned and deformable objects retain separate face vertices.
+  static scenery() {
+    const batch = new Shapes()
+    batch.flat = true
+    return batch
+  }
   private pos: number[] = []
   private rgb: number[] = []
   private indices: number[] = []
@@ -52,7 +69,7 @@ export class Shapes {
   }
   box(x: number, y: number, z: number, w: number, h: number, d: number, c: Color, rx = 0, ry = 0, rz = 0) {
     this.solid(
-      unitBox,
+      this.flat ? cornerBox : unitBox,
       c,
       new T.Vector3(x, y, z),
       new T.Vector3(w, h, d),
@@ -87,8 +104,13 @@ export class Shapes {
       q = new T.Quaternion().setFromUnitVectors(up, b.clone().sub(a).normalize())
     const k = r2 / r,
       idx = sides * 10000 + Math.round(k * 1000)
-    if (!cylinders.has(idx)) cylinders.set(idx, new T.CylinderGeometry(k, 1, 1, sides))
-    this.solid(cylinders.get(idx)!, c, a.lerp(b, 0.5), new T.Vector3(r, length, r), q)
+    const pool = this.flat ? flatCylinders : cylinders
+    if (!pool.has(idx)) {
+      const tube = new T.CylinderGeometry(k, 1, 1, sides).deleteAttribute('uv')
+      if (this.flat) tube.deleteAttribute('normal')
+      pool.set(idx, mergeVertices(tube))
+    }
+    this.solid(pool.get(idx)!, c, a.lerp(b, 0.5), new T.Vector3(r, length, r), q)
   }
   face(points: XYZ[], color: Color, both = true) {
     const n = this.pos.length / 3,
@@ -96,8 +118,39 @@ export class Shapes {
     for (const p of points) this.point(v(p), c)
     for (let j = 1; j < points.length - 1; j++) {
       this.indices.push(n, n + j, n + j + 1)
-      if (both) this.indices.push(n, n + j + 1, n + j)
+      if (both && !this.smoothFaces) this.indices.push(n, n + j + 1, n + j)
     }
+    // Opposing triangles cancel shared vertex normals on smooth materials.
+    if (both && this.smoothFaces) {
+      const back = this.vertices
+      for (const p of points) this.point(v(p), c)
+      for (let j = 1; j < points.length - 1; j++) this.indices.push(back, back + j + 1, back + j)
+    }
+  }
+  // Shared vertices allow organic surfaces to carry smooth normals while
+  // hard edges on boxes, trim and other assembled parts stay sharp.
+  surface(points: XYZ[], triangles: number[], color: Color) {
+    const n = this.vertices,
+      c = new T.Color(color)
+    for (const p of points) this.point(v(p), c)
+    for (const i of triangles) this.indices.push(n + i)
+  }
+  round(rings: Ring[], color: Color, sides = 12) {
+    const points: XYZ[] = [],
+      triangles: number[] = []
+    for (const [y, rx, rz, x = 0, z = 0] of rings) {
+      const n = points.length
+      for (let i = 0; i < sides; i++) {
+        const a = (i * TAU) / sides
+        points.push([x + Math.sin(a) * rx, y, z + Math.cos(a) * rz])
+        if (!n) continue
+        const j = (i + 1) % sides
+        triangles.push(n - sides + i, n - sides + j, n + j, n - sides + i, n + j, n + i)
+      }
+    }
+    this.surface(points, triangles, color)
+    this.face(points.slice(0, sides).reverse(), color, false)
+    this.face(points.slice(-sides), color, false)
   }
   form(rings: Ring[], color: Color, sides = 8, offset = Math.PI / sides) {
     const pts = rings.map(([y, rx, rz, x = 0, z = 0]) =>

@@ -222,9 +222,9 @@ function shop(scene: T.Scene, b: Building, s: Shapes, t: Shapes) {
 
 export function suitcase(scene: T.Object3D, site: CaseSite) {
   const root = new T.Group(),
-    s = new Shapes(),
-    lid = new Shapes(),
-    lights = new Shapes()
+    s = Shapes.scenery(),
+    lid = Shapes.scenery(),
+    lights = Shapes.scenery()
   root.position.set(site.x, site.y, site.z)
   root.rotation.y = site.yaw
   scene.add(root)
@@ -247,7 +247,7 @@ export function suitcase(scene: T.Object3D, site: CaseSite) {
   pivot.position.set(0, 0.323, -0.336)
   s.mesh(root)
   const glowStrip = lights.mesh(root, neon, false, false)
-  const marker = new Shapes()
+  const marker = Shapes.scenery()
   for (const side of [-1, 1]) marker.box(0.109 * side, 0, 0, 0.296, 0.069, 0.058, cyan, 0, 0, side * 0.54)
   const arrow = marker.mesh(root, neon, false, false)
   const aura = glow(root, [0, 0.38, 0], cyan, 2.37, 0.58, 1.54)
@@ -263,8 +263,8 @@ export function suitcase(scene: T.Object3D, site: CaseSite) {
 }
 
 export function buildStreet(scene: T.Scene, arena: Layout) {
-  const s = new Shapes(),
-    t = new Shapes()
+  const s = Shapes.scenery(),
+    t = Shapes.scenery()
   for (const b of arena.buildings) shop(scene, b, s, t)
   s.box(westTable.x, westTable.y / 2, westTable.z, westTable.w, westTable.y, westTable.d, 0x274657)
   // A lit gantry on each route south, with trees and a car lane in between.

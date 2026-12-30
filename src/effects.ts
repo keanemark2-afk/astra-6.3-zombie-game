@@ -1,3 +1,4 @@
+import { pingInterval } from './decoy'
 import type { Car } from './driving'
 import type { Crash } from './crash'
 import { SOUTH } from './district'
@@ -19,6 +20,25 @@ import {
 } from './reactions'
 
 const v = (p: Vec) => new T.Vector3(p.x, p.y, p.z)
+function lureModel(parent: T.Object3D) {
+  const group = new T.Group(),
+    body = new Shapes(),
+    light = new Shapes()
+  const amber = 0xffb639
+  body.rod([0, -0.088, 0], [0, 0.055, 0], 0.075, 0x313437, 0.076, 12)
+  body.rod([0, -0.045, 0], [0, 0.019, 0], 0.076, 0xc55b21, 0.077, 12)
+  light.rod([0, 0.046, 0], [0, 0.081, 0], 0.072, amber, 0.057, 12)
+  for (const y of [-0.069, 0.027]) body.rod([0, y, 0], [0, y + 0.015, 0], 0.081, 0x15171d, 0.081, 12)
+  for (let j = 0; j < 6; j++) {
+    const a = (TAU * j) / 6
+    body.box(0.077 * Math.sin(a), -0.012, 0.077 * Math.cos(a), 0.009, 0.026, 0.01, 0x27202a, 0, a)
+  }
+  body.mesh(group, metal, false)
+  light.mesh(group, neon, false, false)
+  const signal = glow(group, [0, 0.09, 0], amber, 1.52, 0.94)
+  parent.add(group)
+  return { group, signal }
+}
 const Y = new T.Vector3(0, 1, 0)
 const stub = new T.Object3D(),
   tone = new T.Color(),
@@ -301,6 +321,7 @@ export class Effects {
   private rings: Ring[] = []
   private decals: Decal[] = []
   private mist: T.InstancedMesh
+  private beacon?: ReturnType<typeof lureModel>
   private lines: T.InstancedMesh
   private circles: T.InstancedMesh
   private stains: T.InstancedMesh
@@ -459,7 +480,7 @@ export class Effects {
         }
       } else this.ray(a, b, event.width, event.color, event.width > 0.03 ? 0.141 : 0.054)
     }
-    if (event.type === 'shot') {
+    if (event.type === 'shot' && !event.mounted) {
       if (event.gun.id === 'flare') {
         const d = g.direction
         for (let j = 0; j < 9; j++) {
@@ -628,6 +649,21 @@ export class Effects {
   update(g: Game, dt: number, gore: boolean, muzzle: T.Vector3) {
     const eye = v(g.eye)
     for (const batch of this.batches) batch.count = 0
+    if (g.decoy) {
+      const { group, signal } = (this.beacon ??= lureModel(this.scene))
+      const d = g.decoy
+      group.visible = true
+      group.position.copy(d.center)
+      group.rotation.set(d.land ? 0 : d.spin, d.spin * 0.43, 0)
+      const phase = 1 - d.ping / pingInterval
+      signal.material.opacity = d.land ? 0.27 + 0.71 * (1 - phase) ** 3 : 0.38
+      if (d.land) {
+        const point = v(d.land)
+        point.y += 0.06
+        this.ring(point, 0.39, 0xffd282)
+        this.ring(point, 0.39 + phase * 1.62, 0xffab46)
+      }
+    } else if (this.beacon) this.beacon.group.visible = false
     this.tireTracks(g, gore)
     this.crashEffects(g, dt)
     const time = g.time

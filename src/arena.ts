@@ -78,7 +78,19 @@ function buildLayout(name: string, theme: 'motel' | 'cinema', populate: (place: 
         5,
       )
   // Pit garages and a fuel island in the infield, with a cut-through between them.
-  for (const z of [5, 15]) place('wall', -66, z, 15, 3.2, 5)
+  const bays = [
+    { x: -66, z: 5, w: 15, d: 3.2, h: 5 },
+    { x: -66, z: 15, w: 15, d: 3.2, h: 5 },
+  ]
+  if (!multi)
+    bays.push({ x: 0, z: 21.73, w: 10.31, d: 5, h: 6.68 }, { x: 13.68, z: 1.61, w: 4.26, d: 4.14, h: 3.53 })
+  for (const { x, z, w, d } of bays)
+    for (const k of [-1, 1]) {
+      place('wall', x + k * (w / 2 - 0.1), z, 0.2, d, 3)
+      const span = w / 2 - 1.15
+      for (const end of [-1, 1]) place('wall', x + k * (1.15 + span / 2), z + end * (d / 2 - 0.1), span, 0.2, 3)
+      if (w > 5) place('wall', x + k * (w / 2 - 0.78), z, 1.18, d - 0.52, 1.6)
+    }
   for (const z of [39, 49]) place('pump', -66, z, 1.05, 1.3, 2)
   for (const z of [1, 19, 35, 55])
     for (const x of [-73, -59]) {
@@ -105,8 +117,6 @@ function buildLayout(name: string, theme: 'motel' | 'cinema', populate: (place: 
   for (const x of [-25, -9, 7]) place('planter', x, 47.6, 2.3, 2.3, 0.68)
   place('car', -15, 69, 2.12, 4.65, 1.34, 1)
   place('cab', 4, 69.25, 2.12, 4.65, 1.34, 1)
-  // The projector tower and the back of the counter now face a playable street.
-  if (!multi) place('wall', 0, 21.73, 10.31, 5, 6.68)
   place('wall', 0, STORE.back - 0.09, STORE.halfWidth * 2, 0.18, 3.16)
   place('van', -28.5, 22.75, 2.15, 5.25, 2.5, 1)
   place('cab', -11.8, 24.35, 2.1, 4.72, 1.45, 3)
@@ -135,15 +145,27 @@ function buildLayout(name: string, theme: 'motel' | 'cinema', populate: (place: 
   place('wall', 0, (counter + back) / 2, halfWidth * 2, back - counter, 1.05)
   const fleet = () => props.filter(isVehicle).map((b) => new Car(b))
   const fixed = props.filter((b) => !isVehicle(b))
-  const solids = fixed.map((b) => ({
-    x1: b.x1,
-    x2: b.x2,
-    z1: b.z1,
-    z2: b.z2,
-    bottom: 0,
-    top: b.h,
-    surface: false,
-  }))
+  const solids = fixed
+    .filter((b) => b.type !== 'booth')
+    .map((b) => ({
+      x1: b.x1,
+      x2: b.x2,
+      z1: b.z1,
+      z2: b.z2,
+      bottom: 0,
+      top: b.h,
+      surface: false,
+    }))
+  for (const { x, z, w, d, h } of bays)
+    solids.push({
+      x1: x - w / 2,
+      x2: x + w / 2,
+      z1: z - d / 2,
+      z2: z + d / 2,
+      bottom: 3,
+      top: h,
+      surface: true,
+    })
   // The camera and shots see the gantries. Walking and driving pass under them.
   for (const { x, z, across } of gates) {
     const w = across ? 0.36 : 6.81,
@@ -252,6 +274,7 @@ function buildLayout(name: string, theme: 'motel' | 'cinema', populate: (place: 
   doors.push({ x: -66, z: 26 }, { x: -69, z: 57 })
   // Keep vehicles outside interiors and away from the foot of each ladder.
   const barriers = fixed.map((b) => ({ x: b.x, z: b.z, w: b.w / 2, l: b.d / 2 }))
+  for (const { x, z, w, d } of bays) barriers.push({ x, z, w: w / 2, l: d / 2 })
   for (const b of buildings) barriers.push({ x: b.x, z: b.z, w: b.w, l: b.d })
   for (const b of blocks) barriers.push({ x: b.x, z: b.z, w: 6.5, l: 7 })
   barriers.push(
@@ -289,7 +312,23 @@ function buildLayout(name: string, theme: 'motel' | 'cinema', populate: (place: 
   const collision = (panels: RoomDoor[], cars: Car[] = fleet(), county?: CountyPlan) => {
     const geometry = [...solids, ...panels]
     if (county) {
-      for (const { x, z, w, d, h } of county.boxes)
+      for (const { x, z, w, d, h, residence } of county.boxes) {
+        if (residence) {
+          for (const piece of residence.room.pieces) {
+            const cx = x + residence.side * piece.x,
+              cz = z + residence.side * piece.z
+            geometry.push({
+              x1: cx - piece.w / 2,
+              x2: cx + piece.w / 2,
+              z1: cz - piece.d / 2,
+              z2: cz + piece.d / 2,
+              bottom: piece.bottom,
+              top: piece.bottom + piece.h,
+              surface: piece.bottom > 0,
+            })
+          }
+          continue
+        }
         geometry.push({
           x1: x - w / 2,
           x2: x + w / 2,
@@ -299,6 +338,7 @@ function buildLayout(name: string, theme: 'motel' | 'cinema', populate: (place: 
           top: h,
           surface: false,
         })
+      }
       for (const { x, z } of county.sites)
         geometry.push({ x1: x - 12, x2: x + 12, z1: z - 8, z2: z + 8, bottom: 4.8, top: 5.4, surface: true })
     }
@@ -371,7 +411,22 @@ function collisions(multi: boolean, solids: Solid[], blocks: Tower[], sky: Skyli
     south = walls.filter((b) => b.z2 > 49)
   const northSolids = solids.filter((b) => b.z1 < 51)
   const circuitWalls = walls.filter((b) => b.x1 < WEST.lot + 1)
-  const nearby = (p: Pt) => (p.x < WEST.lot ? circuitWalls : p.z < 50 ? north : south)
+  // Short casts dominate navigation. Index the long county by overlapping
+  // strips so a street crossing doesn't test the walls of every house.
+  const strips = new Map<number, { walls: Solid[]; solids: Solid[] }>()
+  if (open)
+    for (const b of solids) {
+      for (let i = Math.floor((b.x1 - 1) / 32); i <= Math.floor((b.x2 + 1) / 32); i++) {
+        let cell = strips.get(i)
+        if (!cell) strips.set(i, (cell = { walls: [], solids: [] }))
+        cell.solids.push(b)
+        if (!b.surface) cell.walls.push(b)
+      }
+    }
+  const nearby = (p: Pt, r: number) => {
+    if (open && r <= 1) return strips.get(Math.floor(p.x / 32))?.walls ?? []
+    return p.x < WEST.lot ? circuitWalls : p.z < 50 ? north : south
+  }
   function free(p: Pt, r: number) {
     const y = p.y ?? 0
     if (!open && p.x < WEST.edge + r && Math.abs(p.z - lane(p.x)) > shoulder - r) return false
@@ -387,7 +442,7 @@ function collisions(multi: boolean, solids: Solid[], blocks: Tower[], sky: Skyli
       )
     )
       return false
-    return !nearby(p).some(
+    return !nearby(p, r).some(
       (b) =>
         p.x >= b.x1 - r &&
         p.x <= b.x2 + r &&
@@ -409,7 +464,7 @@ function collisions(multi: boolean, solids: Solid[], blocks: Tower[], sky: Skyli
       oldZ = p.z
     p.x += dx
     p.z += dz
-    for (const b of nearby(p)) {
+    for (const b of nearby(p, r)) {
       if (
         p.x < b.x1 - r ||
         p.x > b.x2 + r ||
@@ -440,7 +495,7 @@ function collisions(multi: boolean, solids: Solid[], blocks: Tower[], sky: Skyli
     }
   }
   // The same slab test supplies impact distance, ricochet normal and ground impacts.
-  function trace(o: Vec, d: Vec, max: number, pad = 0, floor = true, walking = false) {
+  function trace(o: Vec, d: Vec, max: number, pad = 0, floor = true, walking = false, observer?: Car) {
     let normal: { x: number; z: number } | undefined
     let t = max,
       axis = -1
@@ -456,7 +511,23 @@ function collisions(multi: boolean, solids: Solid[], blocks: Tower[], sky: Skyli
       iz = 1 / (d.z || 1e-10)
     const local = Math.max(o.z, o.z + d.z * t) + pad < 51
     const west = walking && Math.max(o.x, o.x + d.x * t) + pad < WEST.lot
-    const candidates = west ? circuitWalls : walking ? (local ? north : walls) : local ? northSolids : solids
+    const cell =
+      open && pad <= 1 && Math.floor(o.x / 32) === Math.floor((o.x + d.x * t) / 32)
+        ? strips.get(Math.floor(o.x / 32))
+        : undefined
+    const candidates = cell
+      ? walking
+        ? cell.walls
+        : cell.solids
+      : west
+        ? circuitWalls
+        : walking
+          ? local
+            ? north
+            : walls
+          : local
+            ? northSolids
+            : solids
     for (const b of candidates) {
       if (
         (d.x >= 0
@@ -487,6 +558,7 @@ function collisions(multi: boolean, solids: Solid[], blocks: Tower[], sky: Skyli
     if ((o.y <= 3 + pad || o.y + d.y * t <= 3 + pad) && (o.y >= -pad || o.y + d.y * t >= -pad))
       for (const car of cars) {
         if (
+          car === observer ||
           car.occupied ||
           Math.abs(car.x - o.x - d.x * t * 0.5) > 3 + pad * 2 + Math.abs(d.x * t * 0.5) ||
           Math.abs(car.z - o.z - d.z * t * 0.5) > 3 + pad * 2 + Math.abs(d.z * t * 0.5)
@@ -501,8 +573,8 @@ function collisions(multi: boolean, solids: Solid[], blocks: Tower[], sky: Skyli
       }
     return normal ? { t, axis, normal } : { t, axis }
   }
-  function visible(a: Vec, b: Vec) {
-    return trace(a, { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }, 1, 0, false).axis === -1
+  function visible(a: Vec, b: Vec, observer?: Car) {
+    return trace(a, { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }, 1, 0, false, false, observer).axis === -1
   }
   function clear(a: Pt, b: Pt, r: number, y = 0.5) {
     const dy = (b.y ?? 0) - (a.y ?? 0)
@@ -554,7 +626,7 @@ function motel(place: Placer) {
 }
 
 function driveIn(place: Placer) {
-  // Staggered parking rows flank the projection lane and a boarded ticket booth.
+  // Staggered parking rows flank the projection lane and the ticket booth.
   place('car', -7.1, -9.1, 2.12, 4.65, 1.34)
   place('wagon', -11.52, -10.5, 2.13, 4.95, 1.5)
   place('car', -15.9, -8.4, 2.12, 4.65, 1.35)
